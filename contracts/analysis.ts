@@ -59,6 +59,8 @@ export interface AnalysisResult {
   recommendedSectionId: string | null;
   /** 使用者音高曲線，已換到歌曲時間軸（已做延遲補償） */
   userPitch: PitchCurve;
+  /** 這次錄音的網址（對比播放用）；後端為 /api/recordings/<sessionId>.wav，mock 模式為本次瀏覽的 blob URL，沒有錄音時為 null */
+  recordingUrl: string | null;
 }
 
 /** 提醒筆記：C 定義與產生，D 儲存 */

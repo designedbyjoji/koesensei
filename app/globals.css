@@ -14,7 +14,7 @@
   --color-hit: #10b981; /* 音準達標 / Pass */
   --color-user: #3b82f6; /* 使用者即時音高 */
   --color-warn: #f59e0b; /* 偏低 / 接近 / 需修正 */
-  --color-fail: #f43f5e; /* 未達標（提案：AGENTS.md 尚未定義，待全組確認） */
+  --color-fail: #f43f5e; /* 未達標 (Fail) */
 
   --color-ink: #e6e9f0;
   --color-ink-2: #9aa3b5;

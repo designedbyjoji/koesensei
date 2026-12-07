@@ -34,7 +34,7 @@ def _recording_path(session_id: str):
 
 
 @router.post("/analysis", response_model=AnalysisResult)
-async def create_analysis(response: Response, recording: UploadFile = File(...), session: str = Form(...)) -> AnalysisResult:
+async def create_analysis(recording: UploadFile = File(...), session: str = Form(...)) -> AnalysisResult:
     try:
         sess = SingingSession.model_validate_json(session)
     except ValidationError as e:
@@ -53,7 +53,6 @@ async def create_analysis(response: Response, recording: UploadFile = File(...),
     path = _recording_path(sess.id)
     path.write_bytes(data)
     url = f"/api/recordings/{sess.id}.wav"
-    response.headers["X-Recording-Url"] = url
 
     curve = extract_pitch(samples, sr)
     return analyze(song, sess.model_copy(update={"recording_url": url}), curve)

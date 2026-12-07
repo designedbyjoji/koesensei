@@ -375,4 +375,5 @@ def analyze(
         issues=issues,
         recommended_section_id=recommended,
         user_pitch=song_curve,
+        recording_url=session.recording_url,
     )

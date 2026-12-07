@@ -25,10 +25,13 @@ export interface AnalyzeInput {
   liveSamples: PitchSample[];
 }
 
-// 本次瀏覽中的錄音（對比播放用）。正式版改用 SingingSession.recordingUrl。
-const recordings = new Map<string, string>();
-export function recordingUrlFor(sessionId: string): string | null {
-  return recordings.get(sessionId) ?? (USE_MOCK ? null : `/api/recordings/${sessionId}.wav`);
+// mock 模式的錄音只存在本次瀏覽（blob URL）；重新整理後就失效，所以要記得哪些還能播。
+const liveBlobUrls = new Set<string>();
+/** 對比播放用的錄音網址；舊紀錄沒有這個欄位、或 blob URL 已失效時回傳 null */
+export function playableRecordingUrl(analysis: AnalysisResult): string | null {
+  const url = analysis.recordingUrl ?? null;
+  if (url?.startsWith("blob:") && !liveBlobUrls.has(url)) return null;
+  return url;
 }
 
 const real = {
@@ -85,6 +88,10 @@ export const coachApi = USE_MOCK ? mock : real;
 
 export async function analyzeAndRemember(input: AnalyzeInput) {
   const result = await coachApi.analyze(input);
-  if (input.recording) recordings.set(input.session.id, URL.createObjectURL(input.recording));
+  if (USE_MOCK && input.recording) {
+    const url = URL.createObjectURL(input.recording);
+    liveBlobUrls.add(url);
+    return { ...result, recordingUrl: url };
+  }
   return result;
 }

@@ -100,8 +100,8 @@ def test_analysis_endpoint(client, song, session):
     assert r.status_code == 200, r.text
     result = AnalysisResult.model_validate(r.json())
     assert result.session_id == session.id and result.total_score >= 85
-    assert r.headers["X-Recording-Url"] == f"/api/recordings/{session.id}.wav"
-    assert client.get(f"/api/recordings/{session.id}.wav").status_code == 200
+    assert result.recording_url == f"/api/recordings/{session.id}.wav"
+    assert client.get(result.recording_url).status_code == 200
 
 
 def test_analysis_rejects_non_wav(client, session):

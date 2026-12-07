@@ -90,6 +90,7 @@ export function quickAnalysis(song: SongData, session: SingingSession, samples: 
     issues,
     recommendedSectionId: worst?.sectionId ?? null,
     userPitch: { hopSeconds: HOP, startTime: start, hz },
+    recordingUrl: null,
   };
 }
 

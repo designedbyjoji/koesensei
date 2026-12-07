@@ -17,7 +17,7 @@ KoeSensei 是一款專為無樂理基礎大眾設計的 AI 練唱協作 Web App�
   - 使用者即時音高 (User Pitch): `#3B82F6` (Electric Blue)
   - 偏低／需修正警告 (Warning / Flat): `#F59E0B` (Amber)
   - 原曲基準音高條 (Reference): `rgba(255, 255, 255, 0.22)`
-  - 未達標 (Fail): `#F43F5E`（提案中，待全組確認）
+  - 未達標 (Fail): `#F43F5E` (Rose)
 - **排版與字體**: 繁體中文優先使用 `Noto Sans TC`、英文與數據使用 `Inter`，維持高對比與充足留白，禁止大段純文字說明。
 - **實作方式**: 顏色已寫成 Tailwind token（`app/globals.css` 的 `@theme`）：`bg-bg`、`bg-surface`、`border-line`、`bg-ref`、`text-hit`、`text-user`、`text-warn`、`text-fail`、`text-ink`／`ink-2`／`ink-3`。元件裡不要寫死色碼。共用元件在 `frontend/shared/ui.tsx`（Card、Button、Badge、Segmented、Toggle…）。
 

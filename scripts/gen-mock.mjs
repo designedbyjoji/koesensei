@@ -223,6 +223,7 @@ function buildAnalysis() {
     ],
     recommendedSectionId: "chorus",
     userPitch: buildUserPitch(-2),
+    recordingUrl: null,
   };
 }
 

@@ -11,7 +11,7 @@ import { Button } from "@/frontend/shared/ui";
 import { useStemPlayer } from "@/frontend/singing/AudioPlayer";
 import { PitchRoll } from "@/frontend/singing/PitchRoll";
 import { stemUrl } from "@/frontend/song/api";
-import { recordingUrlFor } from "./api";
+import { playableRecordingUrl } from "./api";
 
 export function ComparePlayback({
   song,
@@ -25,7 +25,7 @@ export function ComparePlayback({
   latencyOffset: number;
 }) {
   const refPlayer = useStemPlayer(stemUrl(song, analysis.keyShift, "vocals"));
-  const recUrl = recordingUrlFor(analysis.sessionId);
+  const recUrl = playableRecordingUrl(analysis);
   const userAudio = useRef<HTMLAudioElement | null>(null);
   const [phase, setPhase] = useState<"idle" | "reference" | "user">("idle");
   const phaseRef = useRef(phase);

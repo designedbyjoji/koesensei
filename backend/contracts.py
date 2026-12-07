@@ -184,6 +184,7 @@ class AnalysisResult(Model):
     issues: list[Issue]
     recommended_section_id: Optional[str]
     user_pitch: PitchCurve
+    recording_url: Optional[str]
 
 
 class Note(Model):
