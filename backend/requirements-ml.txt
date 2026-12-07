@@ -1,0 +1,6 @@
+# 選用的重量級依賴，只有 KOE_PIPELINE=real 才需要。
+# Demucs 沒有 GPU 會很慢；WhisperX 需要 torch 與 ffmpeg。
+-r requirements.txt
+librosa
+demucs
+whisperx

@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+!.env.example
+
+# KoeSensei: 產生出來的 demo 音檔（npm run dev 會自動產生）
+/public/mock_audio/
+
+# python backend
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+/backend/data/

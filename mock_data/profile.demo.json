@@ -1,0 +1,13 @@
+{
+  "onboarded": true,
+  "rangeLowHz": 196,
+  "rangeHighHz": 329.63,
+  "goal": "把一首喜歡的歌唱好",
+  "settings": {
+    "defaultMode": "training",
+    "micDeviceId": null,
+    "latencyOffset": 0.12,
+    "headphones": null,
+    "keepRecordings": true
+  }
+}

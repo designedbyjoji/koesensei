@@ -1,0 +1,196 @@
+{
+  "songId": "demo",
+  "recommendedKey": -2,
+  "reason": "原調副歌多停在 D4–F4，貼近你的最高音 E4，上次在這段平均偏低 30 音分。降 2 key 後落在 C4–D#4，比較不容易唱不上去。",
+  "options": [
+    {
+      "keyShift": -4,
+      "summary": "2 段可能偏低。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "low",
+          "detail": "最低音 D#3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "low",
+          "detail": "最低音 F3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "ok",
+          "detail": "落在 G#3–C#4，在你的音域內"
+        }
+      ]
+    },
+    {
+      "keyShift": -3,
+      "summary": "2 段可能偏低。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "low",
+          "detail": "最低音 E3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "low",
+          "detail": "最低音 F#3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "ok",
+          "detail": "落在 A3–D4，在你的音域內"
+        }
+      ]
+    },
+    {
+      "keyShift": -2,
+      "summary": "1 段可能偏低。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "low",
+          "detail": "最低音 F3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "ok",
+          "detail": "落在 G3–D4，在你的音域內"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "ok",
+          "detail": "落在 A#3–D#4，在你的音域內"
+        }
+      ]
+    },
+    {
+      "keyShift": -1,
+      "summary": "1 段可能偏高、1 段可能偏低。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "low",
+          "detail": "最低音 F#3 低於你的最低音，聲音可能會虛"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "ok",
+          "detail": "落在 G#3–D#4，在你的音域內"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 E4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    },
+    {
+      "keyShift": 0,
+      "summary": "2 段可能偏高。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "ok",
+          "detail": "落在 G3–D4，在你的音域內"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "high",
+          "detail": "最高音 E4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 F4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    },
+    {
+      "keyShift": 1,
+      "summary": "2 段可能偏高。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "ok",
+          "detail": "落在 G#3–D#4，在你的音域內"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "high",
+          "detail": "最高音 F4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 F#4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    },
+    {
+      "keyShift": 2,
+      "summary": "3 段可能偏高。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "high",
+          "detail": "最高音 E4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "high",
+          "detail": "最高音 F#4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 G4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    },
+    {
+      "keyShift": 3,
+      "summary": "3 段可能偏高。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "high",
+          "detail": "最高音 F4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "high",
+          "detail": "最高音 G4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 G#4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    },
+    {
+      "keyShift": 4,
+      "summary": "3 段可能偏高。",
+      "sectionHints": [
+        {
+          "sectionId": "verseA",
+          "tendency": "high",
+          "detail": "最高音 F#4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "verseB",
+          "tendency": "high",
+          "detail": "最高音 G#4 接近或超過你的最高音，容易唱不上去"
+        },
+        {
+          "sectionId": "chorus",
+          "tendency": "high",
+          "detail": "最高音 A4 接近或超過你的最高音，容易唱不上去"
+        }
+      ]
+    }
+  ]
+}

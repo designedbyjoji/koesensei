@@ -1,0 +1,67 @@
+import numpy as np
+import pytest
+
+from backend.coach.pitch import yin
+from backend.coach.scoring import analyze, fold_cents
+from backend.tests.conftest import synth_singing
+
+SR = 16000
+
+
+@pytest.fixture(scope="module")
+def clean_curve():
+    from backend import storage
+    from backend.contracts import SingingSession, SongData
+
+    song = SongData.model_validate(storage.read_mock("song.demo.json"))
+    sess = SingingSession.model_validate(storage.read_mock("session.demo.json"))
+    return yin(synth_singing(song, sess.key_shift, sess.latency_offset, SR), SR)
+
+
+def test_fold_cents():
+    assert np.allclose(fold_cents(np.array([0, 1200, -1200, 1190, -30])), [0, 0, 0, -10, -30])
+
+
+def test_clean_singing_scores_high(song, session, clean_curve):
+    result = analyze(song, session, clean_curve)
+    assert result.total_score >= 90, result.section_scores
+    assert result.timing == "onTime"
+    assert all(s.state == "pass" for s in result.section_scores)
+    assert not [i for i in result.issues if i.kind in ("flat", "sharp")]
+    # 使用者曲線已換到歌曲時間軸
+    assert result.user_pitch.start_time == pytest.approx(-session.latency_offset)
+
+
+def test_detuned_word_is_top_issue(song, session):
+    word = song.lines[4].words[2]
+    assert word.text == "聽"
+    detune = lambda t: -60.0 if word.start <= t < word.end else 0.0
+    curve = yin(synth_singing(song, session.key_shift, session.latency_offset, SR, detune), SR)
+    result = analyze(song, session, curve)
+    top = result.issues[0]
+    assert (top.kind, top.line_index, top.word_index) == ("flat", 4, 2)
+    assert top.cents_offset == pytest.approx(-60, abs=10)
+    assert "聽" in top.title and "偏低" in top.title
+
+
+def test_octave_lower_is_not_wrong(song, session):
+    curve = yin(synth_singing(song, session.key_shift - 12, session.latency_offset, SR), SR)
+    result = analyze(song, session, curve)
+    assert result.total_score >= 85
+
+
+def test_deterministic(song, session, clean_curve):
+    a = analyze(song, session, clean_curve, created_at="x")
+    b = analyze(song, session, clean_curve, created_at="x")
+    assert a.model_dump() == b.model_dump()
+
+
+def test_casual_is_more_lenient(song, session):
+    detune = lambda t: -70.0 if 20 <= t < 30 else 0.0
+    curve = yin(synth_singing(song, session.key_shift, session.latency_offset, SR, detune), SR)
+    training = analyze(song, session, curve)
+    casual = analyze(song, session.model_copy(update={"mode": "casual"}), curve)
+    chorus = lambda r: next(s for s in r.section_scores if s.section_id == "chorus")
+    assert chorus(training).state == "fail"
+    assert chorus(casual).score > chorus(training).score
+    assert training.recommended_section_id == "chorus"
