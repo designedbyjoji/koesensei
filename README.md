@@ -4,6 +4,8 @@
 
 開發規範、單位約定、共用元件用法都在 [AGENTS.md](AGENTS.md)，分工見 `AI 音準教練 分工職責.pdf`。
 
+**開工前**：把 [docs/agent-guides/](docs/agent-guides/README.md) 裡自己角色的指引交給你的 AI agent。
+
 ## 快速開始
 
 ```bash
