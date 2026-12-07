@@ -1,0 +1,24 @@
+[
+  {
+    "id": "note_1",
+    "songId": "demo",
+    "sectionId": "chorus",
+    "lineIndex": 4,
+    "wordIndex": 2,
+    "text": "「聽」往上跳時要抬高一點",
+    "source": "ai",
+    "enabled": true,
+    "createdAt": "2026-12-06T13:00:00.000Z"
+  },
+  {
+    "id": "note_2",
+    "songId": "demo",
+    "sectionId": "verseB",
+    "lineIndex": 2,
+    "wordIndex": 6,
+    "text": "長音結尾會往下掉，撐到最後",
+    "source": "ai",
+    "enabled": true,
+    "createdAt": "2026-12-06T13:00:00.000Z"
+  }
+]

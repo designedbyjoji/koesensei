@@ -1,0 +1,338 @@
+"use client";
+
+/**
+ * 畫面 5｜完整演唱（負責人：B）
+ * 日 K 式採點畫面：灰框是原曲的音、藍色是你唱的音、唱準的音條變綠。唱歌時隱藏左側選單（見 app/(focus)）。
+ */
+import { Loader2, MessageSquareText, MicOff, Pause, Play, RotateCcw, StickyNote } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { use, useCallback, useEffect, useRef, useState } from "react";
+import { browser } from "react-dom";
+import type { Note, ScoringMode, SingingSession, SongData } from "@/contracts";
+import { analyzeAndRemember } from "@/frontend/coach/api";
+import { notesFromAnalysis } from "@/frontend/coach/notes";
+import { type LineScore, scoreLine } from "@/frontend/coach/scoring";
+import { addNotes, latestAnalysisFor, saveAnalysis, useAllNotes, useAnalyses, useProfile } from "@/frontend/practice/store";
+import { newId } from "@/frontend/shared/api-client";
+import { formatKey, formatTime, type PitchSample } from "@/frontend/shared/music";
+import { useAsync } from "@/frontend/shared/useAsync";
+import { Badge, Button, ErrorNote, PageFallback, PASS_BG_SOFT, Toggle, cx } from "@/frontend/shared/ui";
+import { songApi, stemUrl } from "@/frontend/song/api";
+import { useStemPlayer } from "./AudioPlayer";
+import { Countdown } from "./Countdown";
+import { PitchRoll } from "./PitchRoll";
+import { useRecorder } from "./Recorder";
+import { useMicrophone } from "./useMicrophone";
+import { usePitch } from "./usePitch";
+
+type Phase = "ready" | "countdown" | "singing" | "paused" | "analyzing";
+
+export default function SingPage() {
+  use(browser("Singing needs the microphone and Web Audio."));
+  const params = useSearchParams();
+  const songId = params.get("song") ?? "demo";
+  const keyShift = Number(params.get("key") ?? 0);
+  const mode = (params.get("mode") ?? "training") as ScoringMode;
+  const { data: song, error } = useAsync(() => songApi.getSong(songId), [songId]);
+  if (error) return <div className="p-8"><ErrorNote error={error} /></div>;
+  if (!song) return <PageFallback />;
+  return <SingStage song={song} keyShift={keyShift} mode={mode} />;
+}
+
+function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number; mode: ScoringMode }) {
+  const router = useRouter();
+  const profile = useProfile();
+  const latency = profile.settings.latencyOffset;
+  const lastAnalysis = latestAnalysisFor(useAnalyses(), song.id);
+  const notes = useAllNotes().filter((n) => n.songId === song.id && n.enabled);
+  const range = { start: 0, end: song.duration, sectionId: null };
+
+  const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"));
+  const mic = useMicrophone(profile.settings.micDeviceId);
+  const pitch = usePitch(mic.stream);
+  const recorder = useRecorder(mic.stream);
+
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [time, setTime] = useState(0);
+  const [guide, setGuide] = useState(false);
+  const [volume, setVolume] = useState(0.8);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [liveScore, setLiveScore] = useState<number | null>(null);
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [usedGuide, setUsedGuide] = useState(false);
+
+  const samples = useRef<PitchSample[]>([]); // 每幀 push，PitchRoll 透過 getUserTrack 讀取
+  const lineScores = useRef(new Map<number, LineScore>());
+  const guideUsed = useRef(false);
+  const session = useRef<{ id: string; startedAt: string } | null>(null);
+  const getTime = useCallback(() => player.currentTime, [player]);
+  const getUserTrack = useCallback(() => samples.current, []);
+
+  const finish = useCallback(async () => {
+    if (!session.current) return;
+    setPhase("analyzing");
+    player.pause();
+    const recording = await recorder.stop();
+    const s: SingingSession = {
+      id: session.current.id,
+      songId: song.id,
+      keyShift,
+      mode,
+      range,
+      playbackRate: 1,
+      guideVocal: guideUsed.current,
+      recordingUrl: null,
+      latencyOffset: latency,
+      startedAt: session.current.startedAt,
+    };
+    session.current = null;
+    try {
+      const result = await analyzeAndRemember({ session: s, recording, song, liveSamples: [...samples.current] });
+      saveAnalysis(result);
+      addNotes(notesFromAnalysis(result, song));
+      router.push(`/report?analysis=${result.id}`);
+    } catch (e) {
+      alert(`分析失敗：${(e as Error).message}`);
+      setPhase("ready");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player, recorder, song, keyShift, mode, latency, router]);
+
+  // 演唱主迴圈：每幀記錄音高、逐句判定
+  useEffect(() => {
+    if (phase !== "singing") return;
+    player.setEvents({ onEnded: () => void finish() });
+    let raf = 0;
+    let lastUi = 0;
+    const loop = (now: number) => {
+      const t = player.currentTime - latency; // 麥克風比伴奏晚 latency 秒
+      samples.current.push({ t, hz: pitch.read().hz });
+      for (const line of song.lines) {
+        if (!lineScores.current.has(line.index) && t > line.end + 0.15 && line.start >= range.start) {
+          const s = scoreLine(line, samples.current, keyShift, mode);
+          lineScores.current.set(line.index, s);
+          setFeedback(s.feedback);
+          const all = [...lineScores.current.values()];
+          setLiveScore(Math.round(all.reduce((a, b) => a + b.score, 0) / all.length));
+        }
+      }
+      if (now - lastUi > 66) {
+        lastUi = now;
+        setTime(player.currentTime);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, player, pitch.read, song, keyShift, mode, latency, finish]);
+
+  async function begin() {
+    session.current = { id: newId("ses"), startedAt: new Date().toISOString() };
+    samples.current = [];
+    lineScores.current.clear();
+    guideUsed.current = guide;
+    setUsedGuide(guide);
+    setFeedback(null);
+    setLiveScore(null);
+    player.setRange(range);
+    player.seek(range.start);
+    player.setInstrumentalVolume(volume);
+    player.setVocalsVolume(guide ? 1 : 0);
+    await player.play();
+    recorder.start();
+    setPhase("singing");
+  }
+
+  function togglePause() {
+    if (phase === "singing") {
+      player.pause();
+      recorder.pause();
+      setPhase("paused");
+    } else if (phase === "paused") {
+      void player.play();
+      recorder.resume();
+      setPhase("singing");
+    }
+  }
+
+  function restart() {
+    if (!confirm("確定要清除這次錄音，從頭再唱嗎？")) return;
+    player.pause();
+    recorder.reset();
+    session.current = null;
+    setPhase("countdown");
+  }
+
+  // 目前句與下一句
+  const lineIdx = Math.max(0, song.lines.findIndex((l) => l.end + 0.3 > time));
+  const current = song.lines[lineIdx];
+  const next = song.lines[lineIdx + 1];
+
+  // 提醒筆記卡：該句開始前 3 秒浮出，唱完該句消失
+  const activeNote: Note | undefined = notes.find((n) => {
+    const l = song.lines[n.lineIndex];
+    return l && time >= l.start - 3 && time < l.end;
+  });
+
+  const sectionState = (id: string) => lastAnalysis?.sectionScores.find((s) => s.sectionId === id)?.state;
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-8 py-6">
+      {/* 標題列 */}
+      <header className="mb-4 flex items-center gap-3">
+        <h1 className="text-lg font-semibold">{song.title}</h1>
+        <span className="text-xs text-ink-3">
+          key {formatKey(keyShift)}・{mode === "training" ? "特訓模式" : "娛樂模式"}
+        </span>
+        {usedGuide && <Badge tone="warn">有導唱</Badge>}
+        <div className="ml-auto flex items-baseline gap-4">
+          <span className="text-xs text-ink-3">即時分數</span>
+          <span className="tabular text-2xl font-semibold">{liveScore ?? "—"}</span>
+          <span className="tabular text-xs text-ink-3">
+            {formatTime(time)} / {formatTime(song.duration)}
+          </span>
+        </div>
+      </header>
+
+      {/* 1. 段落進度列（顏色 = 上次結果） */}
+      <div className="relative">
+        <div className="flex h-8 overflow-hidden rounded-lg border border-line text-xs">
+          {song.sections.map((s) => {
+            const st = sectionState(s.id);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setOpenSection(openSection === s.id ? null : s.id)}
+                style={{ width: `${((s.end - s.start) / song.duration) * 100}%` }}
+                className={cx("relative border-r border-bg/60 text-ink-2 hover:text-ink", st ? PASS_BG_SOFT[st] : "bg-white/5")}
+              >
+                {s.label}
+                {st === "pass" && " ✓"}
+              </button>
+            );
+          })}
+        </div>
+        <div className="pointer-events-none absolute top-0 h-8 w-0.5 bg-ink" style={{ left: `${(time / song.duration) * 100}%` }} />
+        {openSection && (
+          <div className="absolute left-0 top-10 z-20 w-72 rounded-lg border border-line bg-surface-2 p-3 text-sm shadow-xl">
+            <div className="mb-1 text-xs text-ink-3">{song.sections.find((s) => s.id === openSection)?.label} 的筆記</div>
+            {notes.filter((n) => n.sectionId === openSection).map((n) => <div key={n.id}>・{n.text}</div>)}
+            {!notes.some((n) => n.sectionId === openSection) && <div className="text-ink-3">這段沒有筆記</div>}
+          </div>
+        )}
+      </div>
+      <div className="mb-3 mt-1 text-[11px] text-ink-3">段落顏色是上次的結果，白線是目前位置。</div>
+
+      {/* 音高捲軸 */}
+      <div className="relative rounded-xl border border-line bg-surface p-3">
+        {/* 2. 提醒筆記卡 */}
+        {activeNote && !collapsed.has(activeNote.id) && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(new Set([...collapsed, activeNote.id]))}
+            className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-1.5 text-sm text-warn"
+          >
+            <StickyNote className="h-4 w-4" />
+            上次筆記：{activeNote.text}
+          </button>
+        )}
+        {activeNote && collapsed.has(activeNote.id) && (
+          <StickyNote className="absolute left-1/2 top-3 z-10 h-4 w-4 -translate-x-1/2 text-warn" />
+        )}
+        <PitchRoll lines={song.lines} keyShift={keyShift} mode={mode} getTime={getTime} getUserTrack={getUserTrack} height={300} />
+        {feedback && (
+          <div className="absolute bottom-3 left-3 rounded-md bg-bg/70 px-3 py-1 text-xs text-ink-2">
+            <MessageSquareText className="mr-1 inline h-3.5 w-3.5" />
+            {feedback}
+          </div>
+        )}
+      </div>
+
+      {/* 逐字歌詞 */}
+      <div className="my-8 text-center">
+        <div className="text-3xl font-semibold tracking-wide">
+          {current?.words.map((w, i) => (
+            <span key={i} className={time >= w.start ? "text-ink" : "text-ink-3"}>
+              {w.text}
+            </span>
+          ))}
+        </div>
+        <div className="mt-3 text-base text-ink-3">{next?.words.map((w) => w.text).join("")}</div>
+      </div>
+
+      {mic.status !== "ready" && mic.status !== "requesting" && (
+        <div className="mb-4 flex items-center gap-2 self-center rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+          <MicOff className="h-4 w-4" />
+          沒有偵測到麥克風：仍可播放，但不會評分（mock 模式會顯示範例報告）。
+        </div>
+      )}
+
+      {/* 控制列 */}
+      <footer className="mt-auto flex items-center gap-3 border-t border-line pt-4">
+        <Button onClick={togglePause} disabled={phase !== "singing" && phase !== "paused"}>
+          {phase === "paused" ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          {phase === "paused" ? "繼續" : "暫停"}
+        </Button>
+        <Button onClick={restart} disabled={phase === "ready" || phase === "analyzing"}>
+          <RotateCcw className="h-4 w-4" />
+          從頭再唱
+        </Button>
+        <Toggle
+          checked={guide}
+          onChange={(v) => {
+            setGuide(v);
+            player.setVocalsVolume(v ? 1 : 0);
+            if (v && phase !== "ready") {
+              guideUsed.current = true;
+              setUsedGuide(true);
+            }
+          }}
+          label="導唱"
+        />
+        <label className="flex items-center gap-2 text-sm text-ink-2">
+          伴奏音量
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(e) => {
+              setVolume(Number(e.target.value));
+              player.setInstrumentalVolume(Number(e.target.value));
+            }}
+            className="accent-user"
+          />
+        </label>
+        <Button variant="primary" className="ml-auto" onClick={() => void finish()} disabled={phase !== "singing" && phase !== "paused"}>
+          結束並分析
+        </Button>
+      </footer>
+
+      {phase === "ready" && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-bg/85 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="text-xl font-semibold">準備好了嗎？</div>
+            <div className="text-sm text-ink-3">按下開始後倒數 3 秒，伴奏會一起播放。</div>
+            <div className="flex gap-2">
+              <Button onClick={() => router.back()}>返回</Button>
+              <Button variant="primary" onClick={() => setPhase("countdown")}>
+                開始演唱
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {phase === "countdown" && <Countdown onDone={() => void begin()} />}
+      {phase === "analyzing" && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center gap-3 bg-bg/85 text-sm backdrop-blur-sm">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          AI 正在分析你的演唱…
+        </div>
+      )}
+    </div>
+  );
+}

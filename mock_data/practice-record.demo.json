@@ -1,0 +1,62 @@
+{
+  "songId": "demo",
+  "sections": [
+    {
+      "sectionId": "chorus",
+      "attempts": [
+        {
+          "at": "2026-12-05T12:10:00.000Z",
+          "score": 70,
+          "keyShift": -3,
+          "playbackRate": 1,
+          "passed": false
+        },
+        {
+          "at": "2026-12-05T12:11:00.000Z",
+          "score": 82,
+          "keyShift": -3,
+          "playbackRate": 1,
+          "passed": true
+        },
+        {
+          "at": "2026-12-05T12:12:00.000Z",
+          "score": 84,
+          "keyShift": -3,
+          "playbackRate": 1,
+          "passed": true
+        },
+        {
+          "at": "2026-12-05T12:13:00.000Z",
+          "score": 85,
+          "keyShift": -3,
+          "playbackRate": 1,
+          "passed": true
+        }
+      ],
+      "streak": 0,
+      "bestStreak": 3
+    }
+  ],
+  "keyLadder": {
+    "steps": [-3,-2,-1,0],
+    "passed": [-3],
+    "current": -2
+  },
+  "history": [
+    {
+      "analysisId": "an_prev",
+      "at": "2026-12-05T12:00:00.000Z",
+      "totalScore": 72,
+      "keyShift": -3,
+      "guideVocal": false
+    },
+    {
+      "analysisId": "an_demo",
+      "at": "2026-12-06T13:00:00.000Z",
+      "totalScore": 78,
+      "keyShift": -2,
+      "guideVocal": false
+    }
+  ],
+  "keyAdoptions": []
+}

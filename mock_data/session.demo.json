@@ -1,0 +1,16 @@
+{
+  "id": "ses_demo",
+  "songId": "demo",
+  "keyShift": -2,
+  "mode": "training",
+  "range": {
+    "start": 0,
+    "end": 33,
+    "sectionId": null
+  },
+  "playbackRate": 1,
+  "guideVocal": false,
+  "recordingUrl": null,
+  "latencyOffset": 0.12,
+  "startedAt": "2026-12-06T12:59:00.000Z"
+}
