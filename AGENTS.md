@@ -1,5 +1,4 @@
-cd koesensei
-cat << 'EOF' > AGENTS.md
+
 # KoeSensei — 專案開發與設計規範 (AGENTS.md)
 
 ## 1. 產品定位
@@ -23,4 +22,30 @@ KoeSensei 是一款專為無樂理基礎大眾設計的 AI 練唱協作 Web App�
 ## 4. 核心 9 畫面導航結構
 - 左側固定導航欄：首頁 (`/`), 上傳歌曲 (`/upload`), 進步紀錄 (`/progress`), 設定 (`/settings`)
 - 核心練習閉環：唱前設定 (`/setup`) -> 完整演唱 (`/sing`) -> 分析報告 (`/report`) -> 段落特訓 (`/drill`)
-EOF
+
+## 10. D 角色：頁面、路由與儲存
+
+### 已實作頁面
+- `/`：首頁（畫面 2），歌曲列表與今日練習（示範資料）
+- `/onboarding`：音域測試（畫面 1），音高目前為 stub
+- `/songs/[id]/setup`：唱前設定（畫面 4）
+- `/songs/[id]/practice`：段落練習（畫面 7）
+- `/progress`：進步紀錄（畫面 8）
+- `/settings`：設定（畫面 9）
+
+> 注意：以上路由為 D 目前的實際實作。第 4 節的路由（`/setup`、`/sing` 等）尚未統一，待團隊決定後再調整。
+
+### 共用型別與儲存
+- `lib/types.ts`：`UserProfile`、`PracticeRecord`、`Note`
+- `lib/storage.ts`：`load(key, fallback)` / `save(key, value)`，所有鍵值自動加上前綴 `koesensei:`
+
+### localStorage 鍵值
+- `koesensei:profile`
+- `koesensei:setup:<songId>`
+- `koesensei:practice:<songId>:<sectionId>`
+- `koesensei:notes:<songId>`
+
+### 待替換的 stub
+- `lib/stubs/usePitch.ts`：替換為 B 的 `usePitch`
+- `lib/stubs/audio-stubs.ts`：DeviceCheck、AudioPlayer 由 B 提供；KeyRecommendation 由 C 提供
+- `lib/stubs/scoring-stub.ts`：替換為 C 的即時評分函式
