@@ -20,6 +20,7 @@ import { Badge, Button, ErrorNote, PageFallback, PASS_BG_SOFT, Toggle, cx } from
 import { songApi, stemUrl } from "@/frontend/song/api";
 import { useStemPlayer } from "./AudioPlayer";
 import { Countdown } from "./Countdown";
+import { FAKE_SINGERS, useFakeMicSettings } from "./fakeMic";
 import { PitchRoll } from "./PitchRoll";
 import { useRecorder } from "./Recorder";
 import { useMicrophone } from "./useMicrophone";
@@ -61,6 +62,7 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [usedGuide, setUsedGuide] = useState(false);
+  const fakeMic = useFakeMicSettings();
 
   const samples = useRef<PitchSample[]>([]); // 每幀 push，PitchRoll 透過 getUserTrack 讀取
   const lineScores = useRef(new Map<number, LineScore>());
@@ -106,8 +108,9 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
     let raf = 0;
     let lastUi = 0;
     const loop = (now: number) => {
-      const t = player.currentTime - latency; // 麥克風比伴奏晚 latency 秒
-      samples.current.push({ t, hz: pitch.read().hz });
+      const p = pitch.read();
+      const t = player.currentTime - latency - p.lag; // 麥克風比伴奏晚 latency 秒，音高偵測再晚 lag 秒
+      samples.current.push({ t, hz: p.hz });
       for (const line of song.lines) {
         if (!lineScores.current.has(line.index) && t > line.end + 0.15 && line.start >= range.start) {
           const s = scoreLine(line, samples.current, keyShift, mode);
@@ -262,6 +265,12 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
         </div>
         <div className="mt-3 text-base text-ink-3">{next?.words.map((w) => w.text).join("")}</div>
       </div>
+
+      {fakeMic.enabled && (
+        <div className="mb-4 self-center">
+          <Badge tone="user">模擬麥克風：{FAKE_SINGERS.find((s) => s.value === fakeMic.singer)?.label}</Badge>
+        </div>
+      )}
 
       {mic.status !== "ready" && mic.status !== "requesting" && (
         <div className="mb-4 flex items-center gap-2 self-center rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">

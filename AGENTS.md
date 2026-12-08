@@ -60,7 +60,7 @@ KoeSensei 是一款專為無樂理基礎大眾設計的 AI 練唱協作 Web App�
 |---|---|---|
 | `useStemPlayer(instrumentalUrl, vocalsUrl?)` | 某個 key 的音檔網址（`stemUrl(song, key, stem)`） | `StemPlayer`：`play()`、`pause()`、`seek(t)`、`currentTime`、`setRange({start,end})`、`setLoop(bool)`、`setRate(0.75)`（音高不變）、`setInstrumentalVolume(v)`、`setVocalsVolume(v)`（0 = 關導唱）、`setEvents({ onLoop, onEnded })` |
 | `useMicrophone(deviceId, autoRequest?)` | 麥克風 id（`null` = 預設） | `{ stream, status, request() }`，已關閉回音消除與自動增益 |
-| `usePitch(stream, { enabled? })` | MediaStream | `{ read(), hz, rms }`：`read()` 給 rAF 迴圈讀「這一刻」的 `{hz, clarity, rms}`；`hz` 約 10 Hz 更新給畫面用。演算法：YIN（`yin.ts`） |
+| `usePitch(stream, { enabled? })` | MediaStream | `{ read(), hz, rms }`：`read()` 給 rAF 迴圈讀「這一刻」的 `{hz, clarity, rms, lag}`，記錄時間用 `currentTime - (latencyOffset + lag) * playbackRate`；`hz` 約 10 Hz 更新給畫面用。演算法：YIN（`yin.ts`） |
 | `useRecorder(stream)` | MediaStream | `{ start, pause, resume, stop(): Promise<Blob WAV mono 16k \| null>, reset, state }` |
 | `<PitchRoll>` | `lines`、`keyShift`、`mode`、`getTime()`、`getUserTrack()`、可選 `range`（固定範圍，對比播放用） | canvas 音高捲軸，自己跑 rAF，不需要父元件每幀 re-render |
 | `<DeviceCheck>` | `deviceId`、`headphones`、`onHeadphonesChange` | 麥克風狀態、耳機偵測（偵測不到就讓使用者勾選）、試錄 3 秒並回放 |

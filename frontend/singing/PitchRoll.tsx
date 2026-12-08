@@ -11,6 +11,7 @@ import { useEffect, useRef } from "react";
 import type { LyricLine, ScoringMode, Seconds, Semitones, TimeRange } from "@/contracts";
 import { foldCents, hzToMidi, type PitchSample, shiftHz } from "@/frontend/shared/music";
 import { TOLERANCE_CENTS } from "@/frontend/coach/scoring";
+import { registerFakeSingerTarget } from "./fakeMic";
 
 export interface PitchRollProps {
   lines: LyricLine[];
@@ -41,6 +42,12 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
   useEffect(() => {
     props.current = { lines, keyShift, mode, getTime, getUserTrack, range, windowSeconds };
   });
+
+  // 模擬麥克風（/dev）跟著這個捲軸唱；對比播放（有 range）不需要
+  useEffect(() => {
+    if (range) return;
+    return registerFakeSingerTarget({ getTime, lines, keyShift });
+  }, [range, getTime, lines, keyShift]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
