@@ -9,6 +9,7 @@ import { browser } from "react-dom";
 import { noteName } from "@/frontend/shared/music";
 import { Button, Card, CardTitle, PageHeader, Placeholder, Segmented, Toggle } from "@/frontend/shared/ui";
 import { DeviceCheck } from "@/frontend/singing/DeviceCheck";
+import { LatencyCalibration } from "@/frontend/singing/LatencyCalibration";
 import { listMicrophones } from "@/frontend/singing/useMicrophone";
 import { loadDemoData, resetAll, updateProfile, useProfile } from "./store";
 
@@ -80,7 +81,12 @@ export default function SettingsPage() {
             />
             <span className="tabular w-16 text-right text-ink-2">{Math.round(s.latencyOffset * 1000)} ms</span>
           </label>
-          <Placeholder owner="B">延遲校正流程（跟著伴奏拍手，自動算出延遲）</Placeholder>
+          <LatencyCalibration
+            deviceId={s.micDeviceId}
+            headphones={s.headphones}
+            current={s.latencyOffset}
+            onApply={(v) => updateProfile({ settings: { latencyOffset: v } })}
+          />
         </Card>
 
         <DeviceCheck deviceId={s.micDeviceId} headphones={s.headphones} onHeadphonesChange={(v) => updateProfile({ settings: { headphones: v } })} />
