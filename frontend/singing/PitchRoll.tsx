@@ -8,7 +8,7 @@
  * 所以父元件不需要每幀 re-render。
  */
 import { useEffect, useRef } from "react";
-import type { LyricLine, ScoringMode, Seconds, Semitones, TimeRange } from "@/contracts";
+import type { LyricLine, LyricWord, ScoringMode, Seconds, Semitones, TimeRange } from "@/contracts";
 import { foldCents, hzToMidi, type PitchSample, shiftHz } from "@/frontend/shared/music";
 import { TOLERANCE_CENTS } from "@/frontend/coach/scoring";
 import { registerFakeSingerTarget } from "./fakeMic";
@@ -53,6 +53,24 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
     let raf = 0;
+    // 歌詞與音高範圍只在 lines／keyShift 改變時重算（長歌每幀重算太浪費）
+    let cache: { lines: LyricLine[]; keyShift: number; words: LyricWord[]; midis: number[]; lo: number; hi: number } | null = null;
+    const layout = (lines: LyricLine[], keyShift: number) => {
+      if (cache?.lines === lines && cache.keyShift === keyShift) return cache;
+      const words = lines
+        .flatMap((l) => l.words)
+        .filter((wd) => wd.targetHz !== null)
+        .sort((a, b) => a.start - b.start);
+      const midis = words.map((wd) => hzToMidi(shiftHz(wd.targetHz!, keyShift)));
+      let lo = 60;
+      let hi = 60;
+      for (const m of midis) {
+        lo = Math.min(lo, m);
+        hi = Math.max(hi, m);
+      }
+      cache = { lines, keyShift, words, midis, lo: Math.floor(lo) - 4, hi: Math.ceil(hi) + 4 };
+      return cache;
+    };
 
     const draw = () => {
       const { lines, keyShift, mode, getTime, getUserTrack, range, windowSeconds } = props.current;
@@ -72,10 +90,7 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
       const t1 = range ? range.end : t0 + windowSeconds;
       const x = (t: number) => ((t - t0) / (t1 - t0)) * w;
 
-      const words = lines.flatMap((l) => l.words).filter((wd) => wd.targetHz !== null);
-      const midis = words.map((wd) => hzToMidi(shiftHz(wd.targetHz!, keyShift)));
-      const lo = Math.floor(Math.min(...midis, 60)) - 4;
-      const hi = Math.ceil(Math.max(...midis, 60)) + 4;
+      const { words, midis, lo, hi } = layout(lines, keyShift);
       const y = (m: number) => h - ((m - lo) / (hi - lo)) * h;
       const tol = TOLERANCE_CENTS[mode];
 
@@ -89,16 +104,25 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
         ctx.stroke();
       }
 
+      // 二分搜尋：最後一個 start <= t 的字
       const targetAt = (t: number) => {
-        const wd = words.find((v) => t >= v.start && t < v.end);
-        return wd ? hzToMidi(shiftHz(wd.targetHz!, keyShift)) : null;
+        let a = 0;
+        let b = words.length;
+        while (a < b) {
+          const mid = (a + b) >> 1;
+          if (words[mid].start <= t) a = mid + 1;
+          else b = mid;
+        }
+        const i = a - 1;
+        return i >= 0 && t < words[i].end ? midis[i] : null;
       };
 
       // 原曲目標音長條（唱準過半的字變綠）
       const barH = Math.max(6, (h / (hi - lo)) * 0.7);
-      for (const wd of words) {
+      for (let wi = 0; wi < words.length; wi++) {
+        const wd = words[wi];
         if (wd.end < t0 || wd.start > t1) continue;
-        const m = hzToMidi(shiftHz(wd.targetHz!, keyShift));
+        const m = midis[wi];
         const inWord = userTrack.slice(lowerBound(userTrack, wd.start), lowerBound(userTrack, wd.end));
         const hits = inWord.filter((s) => s.hz !== null && Math.abs(foldCents((hzToMidi(s.hz) - m) * 100)) <= tol).length;
         const hitWord = wd.end < now && inWord.length > 0 && hits / inWord.length >= 0.5;
