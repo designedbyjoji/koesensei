@@ -63,8 +63,11 @@ KoeSensei 是一款專為無樂理基礎大眾設計的 AI 練唱協作 Web App�
 | `usePitch(stream, { enabled? })` | MediaStream | `{ read(), hz, rms }`：`read()` 給 rAF 迴圈讀「這一刻」的 `{hz, clarity, rms, lag}`，記錄時間用 `currentTime - (latencyOffset + lag) * playbackRate`；`hz` 約 10 Hz 更新給畫面用。演算法：YIN（`yin.ts`） |
 | `useRecorder(stream)` | MediaStream | `{ start(clock?), pause, resume, stop(): Promise<Blob WAV mono 16k \| null>, reset, state }`。`start({ getSongTime, songStart, rate })` 會把錄音排到歌曲時間軸（錄音第 0 秒 = 歌曲在 `songStart`，暫停剪掉、變速對齊）；要在 `player.play()` 之前 `await` |
 | `<PitchRoll>` | `lines`、`keyShift`、`mode`、`getTime()`、`getUserTrack()`、可選 `range`（固定範圍，對比播放用） | canvas 音高捲軸，自己跑 rAF，不需要父元件每幀 re-render |
-| `<DeviceCheck>` | `deviceId`、`headphones`、`onHeadphonesChange` | 麥克風狀態、耳機偵測（偵測不到就讓使用者勾選）、試錄 3 秒並回放 |
+| `<DeviceCheck>` | `deviceId`、`headphones`、`onHeadphonesChange` | 麥克風狀態、耳機偵測（偵測不到就讓使用者勾選）、試錄 3 秒並回放、伴奏回音偵測 |
+| `<LatencyCalibration>` | `deviceId`、`headphones`、`current`、`onApply(latency)` | 延遲校正（喇叭自動量／戴耳機拍手），按「套用」才呼叫 `onApply` |
 | `<Countdown onDone>` | — | 3 秒倒數 overlay |
+
+**UI 測試**：`/dev` 頁面可以開「模擬麥克風」（振盪器跟著畫面上的 PitchRoll 唱，可選唱準、副歌偏低、搶拍…），不用真的唱也能看到音高線、逐句回饋、分析報告；也有快速前往各畫面的連結和元件測試台。
 
 ### C｜`frontend/coach/`
 - `scoring.ts`（即時簡化版，規則與 `backend/coach/scoring.py` 相同）：`scoreLine(line, samples, keyShift, mode)` → `{ score, hitRate, meanCents, timing, feedback: "上一句：音準 ✓　進拍稍早" }`；`scoreLines(...)` → `{ score, passed }`；常數 `TOLERANCE_CENTS`（特訓 50／娛樂 100）、`PASS_THRESHOLD`、`passState(score, mode)`。
