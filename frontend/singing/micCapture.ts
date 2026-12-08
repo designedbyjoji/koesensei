@@ -4,11 +4,28 @@
  */
 
 const WORKLET = `
+// 每 2048 個樣本傳一次，長時間錄音（4 分鐘）時訊息量才不會太大
 class KoeTap extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buf = new Float32Array(2048);
+    this.n = 0;
+    this.t = 0;
+    this.port.onmessage = () => this.flush(); // 主執行緒要停止時先把剩下的樣本送出
+  }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
-    if (ch) this.port.postMessage({ t: currentTime, data: ch.slice(0) });
+    if (!ch) return true;
+    if (this.n + ch.length > this.buf.length) this.flush();
+    if (this.n === 0) this.t = currentTime;
+    this.buf.set(ch, this.n);
+    this.n += ch.length;
+    if (this.n >= this.buf.length) this.flush();
     return true;
+  }
+  flush() {
+    if (this.n) this.port.postMessage({ t: this.t, data: this.buf.slice(0, this.n) });
+    this.n = 0;
   }
 }
 registerProcessor("koe-tap", KoeTap);
@@ -50,6 +67,8 @@ export async function startMicCapture(stream: MediaStream): Promise<MicCapture> 
   return {
     now: () => ctx.currentTime,
     async stop() {
+      tap.port.postMessage("flush");
+      await new Promise((r) => setTimeout(r, 60));
       source.disconnect();
       tap.disconnect();
       tap.port.onmessage = null;

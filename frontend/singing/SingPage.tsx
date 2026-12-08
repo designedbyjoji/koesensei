@@ -143,8 +143,9 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
     player.seek(range.start);
     player.setInstrumentalVolume(volume);
     player.setVocalsVolume(guide ? 1 : 0);
+    // 先開始錄音再播放，錄音才會涵蓋第一拍；錄音會自動對齊到歌曲時間（見 Recorder.ts）
+    await recorder.start({ getSongTime: () => player.currentTime, songStart: range.start, rate: 1 });
     await player.play();
-    recorder.start();
     setPhase("singing");
   }
 
