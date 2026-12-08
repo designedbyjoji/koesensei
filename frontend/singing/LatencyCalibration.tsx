@@ -12,13 +12,12 @@
 import { Headphones, Loader2, Speaker } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, Segmented, cx } from "@/frontend/shared/ui";
-import { buildClickTrack, detectOnsets, estimateLatency, type LatencyEstimate } from "./latency";
-import { startMicCapture, type MicCapture } from "./micCapture";
+import { type ClickTest, ClickTestError, startClickTest } from "./clickTest";
+import { buildClickTrack, estimateLatency, type LatencyEstimate } from "./latency";
 import { useMicrophone } from "./useMicrophone";
-import { encodeWavMono } from "./wav";
 
 type Mode = "speaker" | "clap";
-type Phase = "idle" | "running" | "analyzing" | "done";
+type Phase = "idle" | "running" | "done";
 
 /** 設定頁滑桿的範圍 */
 const MAX_LATENCY = 0.4;
@@ -54,71 +53,26 @@ export function LatencyCalibration({
       setError("無法使用麥克風，請確認瀏覽器權限。");
       return;
     }
-
-    let capture: MicCapture;
+    const runMode = mode;
+    let test: ClickTest;
     try {
-      capture = await startMicCapture(stream);
-    } catch {
-      setError("這個瀏覽器不支援校正需要的錄音功能（AudioWorklet）。");
+      test = await startClickTest(stream, track, { onBeat: setBeat });
+    } catch (e) {
+      setError(e instanceof ClickTestError ? e.message : "校正失敗，請再試一次。");
       return;
     }
-    const url = URL.createObjectURL(encodeWavMono(track.samples, track.sampleRate));
-    const audio = new Audio(url);
-    let raf = 0;
-    let stopped = false;
-    cleanup.current = () => {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      audio.pause();
-      URL.revokeObjectURL(url);
-      void capture.stop();
-    };
-
-    // 對時：<audio>.currentTime 每次更新時，記下當下的 AudioContext 時間
-    const clockOffsets: number[] = [];
-    let lastPos = -1;
-    const tick = () => {
-      const pos = audio.currentTime;
-      if (!audio.paused && pos > 0 && pos !== lastPos) {
-        clockOffsets.push(capture.now() - pos);
-        lastPos = pos;
-      }
-      setBeat(track.clickTimes.findLastIndex((t) => t <= pos));
-      raf = requestAnimationFrame(tick);
-    };
-
-    audio.onended = async () => {
-      if (stopped) return;
-      cancelAnimationFrame(raf);
-      cleanup.current = null;
-      URL.revokeObjectURL(url);
-      setBeat(-1);
-      setPhase("analyzing");
-      const rec = await capture.stop();
-      setResult({ mode, est: analyze(rec.samples, rec.sampleRate, rec.startTime, median(clockOffsets)) });
-      setPhase("done");
-    };
-
+    cleanup.current = test.cancel;
     setPhase("running");
-    try {
-      await audio.play();
-      raf = requestAnimationFrame(tick);
-    } catch {
-      cleanup.current?.();
-      cleanup.current = null;
-      setPhase("idle");
-      setError("節拍聲播放失敗，請再按一次。");
-    }
+    const r = await test.done;
+    cleanup.current = null;
+    if (!r) return;
+    // 拍手模式不算預備拍
+    const clicks = runMode === "speaker" ? r.clicks : r.clicks.slice(track.countIn);
+    setResult({ mode: runMode, est: estimateLatency(r.onsets, clicks) });
+    setPhase("done");
   }
 
-  function analyze(samples: Float32Array, sampleRate: number, startTime: number, clockOffset: number) {
-    // 全部換到 AudioContext 時鐘上比較
-    const onsets = detectOnsets(samples, sampleRate).map((t) => t + startTime);
-    const clicks = (mode === "speaker" ? track.clickTimes : track.clickTimes.slice(track.countIn)).map((t) => t + clockOffset);
-    return estimateLatency(onsets, clicks);
-  }
-
-  const running = phase === "running" || phase === "analyzing";
+  const running = phase === "running";
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line p-4">
@@ -152,7 +106,7 @@ export function LatencyCalibration({
       <div className="flex items-center gap-3">
         <Button variant="primary" onClick={run} disabled={running}>
           {running && <Loader2 className="h-4 w-4 animate-spin" />}
-          {phase === "running" ? "校正中…" : phase === "analyzing" ? "計算中…" : result ? "再測一次" : "開始校正"}
+          {running ? "校正中…" : result ? "再測一次" : "開始校正"}
         </Button>
         {error && <span className="text-sm text-fail">{error}</span>}
       </div>
@@ -196,11 +150,4 @@ function ModeLabel({ icon, text }: { icon: ReactNode; text: string }) {
       {text}
     </span>
   );
-}
-
-function median(xs: number[]): number {
-  if (!xs.length) return 0;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }

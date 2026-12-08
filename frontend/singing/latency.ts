@@ -156,3 +156,15 @@ function quantile(sorted: number[], q: number): number {
   const hi = Math.ceil(pos);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
+
+/**
+ * 伴奏回音判定：播放節拍時，麥克風是不是「每一拍都在固定延遲後收到聲音」。
+ * 使用者自己說話或唱歌不會造成這種規律，所以試錄時一邊說話也能判斷。
+ */
+export function detectEcho(onsets: number[], clickTimes: number[]): boolean {
+  const est = estimateLatency(onsets, clickTimes, {
+    minMatches: Math.max(3, Math.ceil(clickTimes.length * 0.6)),
+    maxSpread: 0.02,
+  });
+  return est.ok;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildClickTrack, clickSchedule, detectOnsets, estimateLatency } from "./latency";
+import { buildClickTrack, clickSchedule, detectEcho, detectOnsets, estimateLatency } from "./latency";
 
 const SR = 48000;
 
@@ -90,5 +90,25 @@ describe("buildClickTrack (speaker mode: the mic hears the clicks themselves)", 
     const est = estimateLatency(detectOnsets(heard, SR), track.clickTimes);
     expect(est.ok).toBe(true);
     if (est.ok) expect(Math.abs(est.latency - 0.15)).toBeLessThan(0.002);
+  });
+});
+
+describe("detectEcho", () => {
+  const track = buildClickTrack({ sampleRate: SR, bpm: 120, countIn: 0, count: 5, lead: 0.3, tail: 0.5 });
+
+  it("is true when the mic hears the clicks (no headphones)", () => {
+    const heard = recording(track.samples.length / SR + 0.2, [], 0.002, 3);
+    const delay = Math.round(0.09 * SR);
+    track.samples.forEach((x, i) => (heard[i + delay] += x * 0.1));
+    expect(detectEcho(detectOnsets(heard, SR), track.clickTimes)).toBe(true);
+  });
+
+  it("is false when the user just talks (irregular onsets, headphones on)", () => {
+    const words = [0.42, 0.71, 1.18, 1.36, 1.95, 2.33, 2.61];
+    expect(detectEcho(detectOnsets(recording(3, words, 0.002, 5), SR), track.clickTimes)).toBe(false);
+  });
+
+  it("is false in silence", () => {
+    expect(detectEcho(detectOnsets(recording(3, []), SR), track.clickTimes)).toBe(false);
   });
 });
