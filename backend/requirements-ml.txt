@@ -4,3 +4,4 @@
 librosa
 demucs
 whisperx
+opencc-python-reimplemented
