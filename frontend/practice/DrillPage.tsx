@@ -125,7 +125,8 @@ function Drill({ song, initialSection, initialKey, mode }: { song: SongData; ini
     });
     let raf = 0;
     const loop = () => {
-      samples.current.push({ t: player.currentTime - latency * playbackRate, hz: pitch.read().hz });
+      const p = pitch.read();
+      samples.current.push({ t: player.currentTime - (latency + p.lag) * playbackRate, hz: p.hz });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
