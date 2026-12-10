@@ -48,7 +48,17 @@ export function useMicrophone(deviceId: string | null, autoRequest = true) {
     };
   }, [autoRequest, deviceId, adopt, fake]);
 
-  useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
+  // 卸載或被 <Activity> 藏起來時關掉麥克風，並丟掉已停止的 stream：
+  // 藏起來時 state 會保留，不清掉的話回來時會先拿到已停止的 stream，之後又被 stop() 一次
+  useEffect(
+    () => () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setStream(null);
+      setStatus(autoRequest ? "requesting" : "idle");
+    },
+    [autoRequest],
+  );
 
   return { stream, status, request };
 }

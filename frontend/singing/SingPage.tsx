@@ -6,7 +6,7 @@
  */
 import { Loader2, MessageSquareText, MicOff, Pause, Play, RotateCcw, StickyNote } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
 import type { Note, ScoringMode, SingingSession, SongData } from "@/contracts";
 import { analyzeAndRemember } from "@/frontend/coach/api";
@@ -19,6 +19,7 @@ import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, ErrorNote, PageFallback, PASS_BG_SOFT, Toggle, cx } from "@/frontend/shared/ui";
 import { songApi, stemUrl } from "@/frontend/song/api";
 import { useStemPlayer } from "./AudioPlayer";
+import { useEchoCancelEnabled } from "./audioEngine";
 import { Countdown } from "./Countdown";
 import { FAKE_SINGERS, useFakeMicSettings } from "./fakeMic";
 import { PitchRoll } from "./PitchRoll";
@@ -48,9 +49,11 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
   const notes = useAllNotes().filter((n) => n.songId === song.id && n.enabled);
   const range = { start: 0, end: song.duration, sectionId: null };
 
-  const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"));
+  // 伴奏經過共用 AudioContext 播放，usePitch 才能把麥克風收到的伴奏減掉（audioEngine.ts）
+  const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"), { echoReference: true });
   const mic = useMicrophone(profile.settings.micDeviceId);
-  const pitch = usePitch(mic.stream);
+  const echoCancel = useEchoCancelEnabled();
+  const pitch = usePitch(mic.stream, { echoCancel });
   const recorder = useRecorder(mic.stream);
 
   const [phase, setPhase] = useState<Phase>("ready");
@@ -70,6 +73,27 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
   const session = useRef<{ id: string; startedAt: string } | null>(null);
   const getTime = useCallback(() => player.currentTime, [player]);
   const getUserTrack = useCallback(() => samples.current, []);
+
+  // cacheComponents 開啟時，離開的頁面會被 <Activity> 藏起來而不是卸載，state 會留著
+  // （例如 phase 停在 "analyzing"，回來就卡在「AI 正在分析」）。離開時把這次演唱整個清掉。
+  const resetRecorder = recorder.reset;
+  useLayoutEffect(
+    () => () => {
+      player.pause();
+      resetRecorder();
+      session.current = null;
+      samples.current = [];
+      lineScores.current.clear();
+      setPhase("ready");
+      setTime(0);
+      setFeedback(null);
+      setLiveScore(null);
+      setUsedGuide(false);
+      setOpenSection(null);
+      setCollapsed(new Set());
+    },
+    [player, resetRecorder],
+  );
 
   const finish = useCallback(async () => {
     if (!session.current) return;

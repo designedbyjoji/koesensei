@@ -12,6 +12,7 @@ import type { LyricLine, LyricWord, ScoringMode, Seconds, Semitones, TimeRange }
 import { foldCents, hzToMidi, type PitchSample, shiftHz } from "@/frontend/shared/music";
 import { TOLERANCE_CENTS } from "@/frontend/coach/scoring";
 import { registerFakeSingerTarget } from "./fakeMic";
+import { shouldConnect, smoothTrack } from "./pitchSmoothing";
 
 export interface PitchRollProps {
   lines: LyricLine[];
@@ -26,6 +27,7 @@ export interface PitchRollProps {
   windowSeconds?: number;
   height?: number;
 }
+
 
 const COLORS = {
   ref: "rgba(255,255,255,0.22)",
@@ -114,7 +116,11 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
           else b = mid;
         }
         const i = a - 1;
-        return i >= 0 && t < words[i].end ? midis[i] : null;
+        const inside = i >= 0 && t < words[i].end;
+        // 字與字之間沒有目標音：用時間上最近的字當折八度的基準，線才不會掉到畫面外
+        const nearest =
+          i < 0 ? midis[0] ?? null : i + 1 >= words.length || t - words[i].end <= words[i + 1].start - t ? midis[i] : midis[i + 1];
+        return { target: inside ? midis[i] : null, ref: nearest };
       };
 
       // 原曲目標音長條（唱準過半的字變綠）
@@ -132,23 +138,38 @@ export function PitchRoll({ lines, keyShift, mode, getTime, getUserTrack, range,
         ctx.fill();
       }
 
-      // 使用者音高線（折到目標音同一個八度顯示）
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = "round";
-      let prev: { px: number; py: number } | null = null;
-      for (let i = lowerBound(userTrack, t0 - 0.1); i < userTrack.length; i++) {
+      // 使用者音高線：先折到目標音同一個八度，再去尖刺＋平滑（pitchSmoothing.ts），只影響畫面
+      const first = lowerBound(userTrack, t0 - 0.2); // 多取一點，平滑視窗在左邊界也有鄰居
+      let last = first;
+      while (last < userTrack.length && userTrack[last].t <= t1) last++;
+      const ts = new Float64Array(last - first);
+      const ms = new Float64Array(last - first);
+      const targets: (number | null)[] = new Array(last - first);
+      for (let i = first; i < last; i++) {
         const s = userTrack[i];
-        if (s.t > t1) break;
+        const k = i - first;
+        ts[k] = s.t;
+        const { target, ref } = targetAt(s.t);
+        targets[k] = target;
         if (s.hz === null) {
-          prev = null;
+          ms[k] = Number.NaN;
           continue;
         }
         const raw = hzToMidi(s.hz);
-        const target = targetAt(s.t);
-        const m = target === null ? raw : target + foldCents((raw - target) * 100) / 100;
+        ms[k] = ref === null ? raw : ref + foldCents((raw - ref) * 100) / 100;
+      }
+      const smooth = smoothTrack(ts, ms);
+
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      let prev: { px: number; py: number; t: number; m: number } | null = null;
+      for (let k = 0; k < smooth.length; k++) {
+        const m = smooth[k];
+        if (Number.isNaN(m)) continue; // 短暫沒聲音：不斷線，由 shouldConnect 判斷要不要接起來
+        const target = targets[k];
         const hit = target !== null && Math.abs((m - target) * 100) <= tol;
-        const p = { px: x(s.t), py: y(m) };
-        if (prev) {
+        const p = { px: x(ts[k]), py: y(m), t: ts[k], m };
+        if (prev && shouldConnect(p.t - prev.t, m - prev.m)) {
           ctx.strokeStyle = hit ? COLORS.hit : COLORS.user;
           ctx.beginPath();
           ctx.moveTo(prev.px, prev.py);

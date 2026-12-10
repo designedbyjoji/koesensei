@@ -5,6 +5,7 @@
  * - 模擬麥克風：不用真的唱，也能看到音高線、逐句回饋、分析報告。
  * - 快速前往：用 demo 歌直接進入各個畫面。
  * - 元件測試台：單獨試 AudioPlayer、usePitch、PitchRoll、Countdown。
+ * - 麥克風診斷錄音：下載麥克風原始聲音＋每幀偵測結果，離線查音高為什麼抓不到（MicDiagnostic.tsx）。
  */
 import { Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { use, useCallback, useEffect, useRef, useState } from "react";
@@ -18,8 +19,10 @@ import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, Card, CardTitle, ErrorNote, LinkButton, PageFallback, PageHeader, Segmented, Toggle, cx } from "@/frontend/shared/ui";
 import { songApi, stemUrl } from "@/frontend/song/api";
 import { useStemPlayer } from "./AudioPlayer";
+import { setEchoCancelEnabled, useEchoCancelEnabled } from "./audioEngine";
 import { Countdown } from "./Countdown";
 import { FAKE_SINGERS, setFakeMicSettings, useFakeMicSettings } from "./fakeMic";
+import { MicDiagnostic } from "./MicDiagnostic";
 import { PitchRoll } from "./PitchRoll";
 import { useMicrophone } from "./useMicrophone";
 import { usePitch } from "./usePitch";
@@ -89,9 +92,10 @@ function Playground({ song }: { song: SongData }) {
   const [feedback, setFeedback] = useState<string[]>([]);
   const [countdown, setCountdown] = useState(false);
 
-  const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"));
+  const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"), { echoReference: true });
   const mic = useMicrophone(profile.settings.micDeviceId);
-  const pitch = usePitch(mic.stream);
+  const echoCancel = useEchoCancelEnabled();
+  const pitch = usePitch(mic.stream, { echoCancel });
   const readPitch = pitch.read;
   const samples = useRef<PitchSample[]>([]);
   const scored = useRef(new Set<number>());
@@ -171,6 +175,7 @@ function Playground({ song }: { song: SongData }) {
           試倒數
         </Button>
         <Toggle checked={guide} onChange={setGuide} label="導唱" />
+        <Toggle checked={echoCancel} onChange={setEchoCancelEnabled} label="消除喇叭聲" />
         <span className="ml-auto flex items-center gap-2 text-sm text-ink-2">
           Key
           <select
@@ -225,6 +230,8 @@ function Playground({ song }: { song: SongData }) {
           {feedback.length ? feedback.map((f, i) => <li key={i} className={i ? "text-ink-3" : "text-ink"}>{f}</li>) : <li className="text-ink-3">每句唱完會在這裡顯示 C 的即時評分結果</li>}
         </ul>
       </div>
+
+      <MicDiagnostic stream={mic.stream} readPitch={readPitch} getSongTime={getTime} />
 
       {countdown && <Countdown onDone={() => setCountdown(false)} />}
     </Card>
