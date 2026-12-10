@@ -2,11 +2,12 @@
 原曲解構流程（A 負責）：separate → pitch → align → segment（＋產生各 key 的音檔）。
 
 KOE_PIPELINE=mock（預設）：每步驟睡 KOE_MOCK_STEP_SECONDS，結果是 demo 歌換上新的 id 與標題。
-KOE_PIPELINE=real：分離與音高已接上（需要 pip install -r backend/requirements-ml.txt），
-                   歌詞對齊與轉調還沒做，會丟 NotImplementedError 讓工作以「失敗」結束。
+KOE_PIPELINE=real：分離（Demucs）、音高（pYIN）、歌詞對齊（align.py）、各 key 轉調（transpose.py），
+                   需要 pip install -r backend/requirements-ml.txt。
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -85,7 +86,15 @@ def _run_mock(ctx: PipelineContext) -> SongData:
 
 
 # ---------------------------------------------------------------- real
+def _ensure_ffmpeg_on_path() -> None:
+    """venv 裡的 ffmpeg（backend/.venv/bin/ffmpeg）在直接執行 .venv/bin/python 時不在 PATH 上，補上去。"""
+    bin_dir = str(Path(sys.executable).parent)
+    if bin_dir not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+
+
 def _run_real(ctx: PipelineContext) -> SongData:
+    _ensure_ffmpeg_on_path()
     work = storage.song_dir(ctx.song_id)
 
     ctx.report("separate", "running", 0.0)
@@ -103,7 +112,7 @@ def _run_real(ctx: PipelineContext) -> SongData:
     ctx.check()
 
     ctx.report("align", "running", 0.0)
-    lines = align_lyrics(vocals, ctx.lyrics, reference)
+    lines = align_lyrics(vocals, ctx.lyrics, reference, lambda p: ctx.report("align", "running", p))
     ctx.report("align", "done", 1.0)
     ctx.check()
 
@@ -111,7 +120,16 @@ def _run_real(ctx: PipelineContext) -> SongData:
     result = segment(lines, duration)
     lines = [l.model_copy(update={"section_id": sid}) for l, sid in zip(sorted(lines, key=lambda l: l.start), result.line_sections)]
     keys = list(range(-4, 5))
-    stems = transpose_stems(ctx.song_id, vocals, instrumental, keys, work / "stems")
+    ctx.report("segment", "running", 0.1)
+    stems = transpose_stems(
+        ctx.song_id,
+        vocals,
+        instrumental,
+        keys,
+        work / "stems",
+        progress=lambda p: ctx.report("segment", "running", 0.1 + 0.85 * p),
+        check=ctx.check,
+    )
     voiced = [h for h in reference.hz if h]
     song = SongData(
         id=ctx.song_id,
@@ -147,26 +165,17 @@ def separate(upload: Path, out_dir: Path) -> tuple[Path, Path]:
     return vocals, instrumental
 
 
-def align_lyrics(vocals: Path, lyrics: Optional[str], reference: PitchCurve) -> list[LyricLine]:
-    """
-    TODO(A)：逐字歌詞時間對齊。
+def align_lyrics(vocals: Path, lyrics: Optional[str], reference: PitchCurve, progress=None) -> list[LyricLine]:
+    """逐字歌詞時間對齊（WhisperX），實作在 align.py。"""
+    from .align import align_lyrics as _align
 
-    建議做法：
-    - 有使用者歌詞：whisperx.load_align_model(language_code="zh") + whisperx.align()，
-      把每一行歌詞當成一個 segment、每個中文字當一個 word，對齊到 vocals.wav。
-    - 沒有歌詞：先用 whisperx 轉錄（language="zh"），再做同樣的對齊。
-    - 每個字的 targetHz = 該字時間範圍內 reference 音高的中位數（原調）。
-    - 第一週要拿 T 人工標註的歌測誤差；如果歌聲對齊不準，改成「使用者貼歌詞 ＋ 手動微調」為主。
-    """
-    raise NotImplementedError("歌詞對齊（WhisperX）還沒實作，見 backend/songs/pipeline.py align_lyrics()")
+    return _align(vocals, lyrics, reference, progress)
 
 
-def transpose_stems(song_id: str, vocals: Path, instrumental: Path, keys: list[int], out_dir: Path) -> list[KeyedStems]:
-    """
-    TODO(A)：預先產生各個 key 的伴奏與人聲。
+def transpose_stems(
+    song_id: str, vocals: Path, instrumental: Path, keys: list[int], out_dir: Path, progress=None, check=None
+) -> list[KeyedStems]:
+    """預先產生各個 key 的伴奏與人聲，實作在 transpose.py。"""
+    from .transpose import transpose_stems as _transpose
 
-    建議：librosa.effects.pitch_shift(y, sr=sr, n_steps=k) 或 pyrubberband（音質較好）。
-    輸出到 out_dir/k{k}/{instrumental,vocals}.wav，長度必須與原曲一致。
-    網址用 /api/songs/{song_id}/audio/{stem}?key={k}（router 會從 data 資料夾提供檔案）。
-    """
-    raise NotImplementedError("轉調音檔還沒實作，見 backend/songs/pipeline.py transpose_stems()")
+    return _transpose(song_id, vocals, instrumental, keys, out_dir, progress, check)
