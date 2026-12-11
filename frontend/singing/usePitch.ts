@@ -4,9 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Hz } from "@/contracts";
 import { createEchoCanceller, type EchoCanceller } from "./audioEngine";
 import { micKey, useMicSensitivity } from "./micSensitivity";
+import { createPitchTracker } from "./pitchTracker";
 import { detectPitch, type PitchEstimate } from "./yin";
 
 export const PITCH_WINDOW = 2048;
+/**
+ * YIN 的退讓門檻（yin.ts 預設 0.25）。即時偵測用寬一點的 0.35：寧可偶爾多抓到雜音，也不要漏掉使用者的聲音。
+ * 用真實歌曲錄音回放：唱歌時抓到 78.5% → 82%，沒唱時誤判 2.6% → 6%（尖刺由 pitchTracker 去掉）。
+ */
+export const LIVE_YIN_FALLBACK = 0.35;
 
 export interface PitchReading extends PitchEstimate {
   /**
@@ -27,6 +33,8 @@ export interface PitchReading extends PitchEstimate {
  * 學夠之後恢復原本的低門檻（消除喇叭聲就是為了能用低門檻抓到小聲的歌聲）。
  */
 export const AEC_WARMUP_SECONDS = 3;
+/** 回音消除時門檻跟著殘留伴奏提高的比例（寧可偶爾多抓到雜音，也不要漏掉小聲的歌聲） */
+export const ECHO_GATE_RATIO = 0.5;
 export const AEC_WARMUP_MIC_RATIO = 0.5;
 
 /** 開回音消除時這一幀的門檻（純函式，方便測試） */
@@ -35,7 +43,8 @@ export function echoGate(
   floorLow: number,
   aec: { echoRms: number; micRms: number; trainedSeconds: number; playing: boolean },
 ): number {
-  let gate = Math.max(calibrated, Math.min(2 * floorLow, aec.echoRms));
+  // 0.5 倍：消除後殘留的伴奏比估計回音小很多；用真實歌曲錄音回放，小聲唱的句子抓到 8% → 29%，沒唱時誤判 6.1% → 7.3%
+  let gate = Math.max(calibrated, ECHO_GATE_RATIO * Math.min(2 * floorLow, aec.echoRms));
   if (aec.playing && aec.trainedSeconds < AEC_WARMUP_SECONDS) gate = Math.max(gate, AEC_WARMUP_MIC_RATIO * aec.micRms);
   return gate;
 }
@@ -52,7 +61,7 @@ const SILENT: PitchReading = { hz: null, clarity: 0, rms: 0, lag: DEFAULT_LAG };
  * 用在畫面 1（音域測試）、5（完整演唱）、7（段落練習）。
  *
  * echoCancel：分析「消掉喇叭聲」後的麥克風（audioEngine.ts；要搭配 useStemPlayer 的 echoReference）。
- * 這時門檻 = max(校正門檻, min(最近 4 秒消除後音量最低值 × 2, 估計的伴奏殘留音量))：
+ * 這時門檻 = max(校正門檻, 0.5 × min(最近 4 秒消除後音量最低值 × 2, 估計的回音音量))：
  * 伴奏大聲、還沒消乾淨的地方門檻跟著提高，避免把殘留的伴奏當成歌聲；沒播放時和平常一樣。
  * 剛開始學的前 AEC_WARMUP_SECONDS 秒另外至少 = 原始麥克風音量 × 0.5（見 echoGate）。
  */
@@ -81,6 +90,8 @@ export function usePitch(
       input.connect(analyser);
       const lag = PITCH_WINDOW / 2 / ctx.sampleRate;
       const buf = new Float32Array(analyser.fftSize);
+      // 去掉一兩幀突然跳很遠的音高，先在附近重新判斷（pitchTracker.ts）
+      const tracker = createPitchTracker();
       // 最近 4 秒（每 100 ms 一格）消除後的音量，取最低值當「底噪」
       const floor = new Float32Array(40).fill(Infinity);
       let fi = 0;
@@ -105,7 +116,11 @@ export function usePitch(
             playing: aec.playing(),
           });
         }
-        latest.current = { ...detectPitch(buf, ctx.sampleRate, { minRms: gate }), lag, gate };
+        const opts = { minRms: gate, fallback: LIVE_YIN_FALLBACK };
+        const est = tracker.next(ctx.currentTime, detectPitch(buf, ctx.sampleRate, opts), (fmin, fmax) =>
+          detectPitch(buf, ctx.sampleRate, { ...opts, fmin, fmax }),
+        );
+        latest.current = { ...est, lag, gate };
         lastRms = latest.current.rms;
         if (now - lastUi > 100) {
           lastUi = now;

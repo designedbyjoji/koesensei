@@ -12,6 +12,8 @@
  * - 只有 StemPlayer 開了 echoReference（SingPage、/dev）才會經過這裡；其他頁面照舊直接用 <audio> 播放。
  * - 錄音（Recorder → 後端分析）仍然錄原始麥克風，不經過 AEC。
  * - 開關存在 localStorage（koe:echoCancel，預設開）；戴耳機時沒有回音，關掉也可以。
+ * - 開著時 referenceBus 把伴奏混成單聲道再播：筆電左右喇叭位置不同，立體聲歌曲會有兩條不同的回音路徑，
+ *   單一參考訊號只學得到一條（實測真實歌曲只消掉約 7 dB）；兩邊播一樣的聲音就只剩一條路徑。
  */
 import { useSyncExternalStore } from "react";
 import { AEC_WORKLET } from "./aecCore";
@@ -33,6 +35,7 @@ export function getAudioEngine(): AudioEngine | null {
   const referenceBus = ctx.createGain();
   referenceBus.connect(ctx.destination);
   engine = { ctx, referenceBus };
+  applyMono(referenceBus, getEchoCancelEnabled());
   // 瀏覽器要使用者互動後才能開始播放：還沒開始前，任何點擊／按鍵都順便喚醒
   const wake = () => {
     if (ctx.state === "running") {
@@ -43,6 +46,13 @@ export function getAudioEngine(): AudioEngine | null {
   window.addEventListener("pointerdown", wake, true);
   window.addEventListener("keydown", wake, true);
   return engine;
+}
+
+/** 開回音消除時混成單聲道（GainNode 的輸入依 channelCount 自動降混，喇叭端再把單聲道送到左右） */
+function applyMono(bus: GainNode, mono: boolean) {
+  bus.channelCount = mono ? 1 : 2;
+  bus.channelCountMode = mono ? "explicit" : "max";
+  bus.channelInterpretation = "speakers";
 }
 
 /** 確保共用 AudioContext 在跑（從使用者點擊觸發的流程裡呼叫） */
@@ -205,6 +215,7 @@ export function getEchoCancelEnabled(): boolean {
 
 export function setEchoCancelEnabled(on: boolean) {
   enabledCache = on;
+  if (engine) applyMono(engine.referenceBus, on);
   try {
     localStorage.setItem(KEY, on ? "on" : "off");
   } catch {

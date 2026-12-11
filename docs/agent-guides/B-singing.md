@@ -17,9 +17,9 @@
 |---|---|
 | `SingPage.tsx` | 畫面 5：段落進度列、提醒筆記卡、逐字歌詞高亮、逐句回饋、暫停、從頭再唱、導唱、伴奏音量、結束並分析 |
 | `AudioPlayer.ts` | `useStemPlayer`：伴奏＋導唱同步播放、變速不變調、區間、循環；`{ echoReference: true }` 時改經共用 AudioContext 播放（給回音消除當參考訊號） |
-| `audioEngine.ts`、`aecCore.ts` | 回音消除（喇叭外放時把麥克風收到的伴奏即時減掉）：共用 AudioContext＋AudioWorklet 自適應濾波（FDAF，128 樣本區塊、200 ms 濾波器）；開關存 localStorage `koe:echoCancel`（預設開）。只有 SingPage、/dev 開；錄音（Recorder）仍是原始麥克風。濾波器剛開始學的前 3 秒（第一次播放或發散重設後；暫停再繼續不算）門檻至少 = 原始麥克風音量 × 0.5，擋掉前奏殘留伴奏的誤判（`usePitch.ts` 的 `echoGate`） |
+| `audioEngine.ts`、`aecCore.ts` | 回音消除（喇叭外放時把麥克風收到的伴奏即時減掉）：共用 AudioContext＋AudioWorklet 自適應濾波（FDAF，128 樣本區塊、200 ms 濾波器）；開關存 localStorage `koe:echoCancel`（預設開）。只有 SingPage、/dev 開；開著時伴奏改成單聲道播放（筆電左右喇叭兩條回音路徑學不完，實測真實歌曲消除量 6 → 10 dB）；錄音（Recorder）仍是原始麥克風。濾波器剛開始學的前 3 秒（第一次播放或發散重設後；暫停再繼續不算）門檻至少 = 原始麥克風音量 × 0.5，擋掉前奏殘留伴奏的誤判（`usePitch.ts` 的 `echoGate`） |
 | `Recorder.ts`、`recordAlign.ts`、`micCapture.ts`、`wav.ts` | 錄音（AudioWorklet，每個樣本有時間戳）→ 對齊到歌曲時間軸（暫停剪掉、變速對齊）→ WAV mono 16 kHz |
-| `useMicrophone.ts`、`usePitch.ts`、`yin.ts` | 麥克風（已關回音消除與自動增益）、即時 YIN 音高（`read().lag` = 偵測延遲） |
+| `useMicrophone.ts`、`usePitch.ts`、`yin.ts`、`pitchTracker.ts` | 麥克風（已關回音消除與自動增益）、即時 YIN 音高（`read().lag` = 偵測延遲；退讓門檻 0.35，寧可多抓不漏抓）；`pitchTracker` 去掉一兩幀跳很遠的尖刺（先在附近 ±3 半音重新判斷，找不到才丟掉，連續 3 幀一致算真的跳音） |
 | `micSensitivity.ts`、`MicSensitivityControl.tsx` | 每支麥克風各自的噪音門檻（localStorage，依麥克風名稱）：自動校正（安靜 2 秒＋唱 3 秒）＋手動滑桿；`usePitch` 自動套用，未校正時用 0.004 |
 | `PitchRoll.tsx`、`pitchSmoothing.ts` | canvas 音高捲軸（畫面 5、6、7 共用），自己跑 rAF；藍線只在畫面上去尖刺＋平滑（評分用的原始樣本不變），字與字之間折到最近的字的八度 |
 | `DeviceCheck.tsx`、`Countdown.tsx` | 裝置檢查（試錄 3 秒、伴奏回音偵測、麥克風靈敏度）、3 秒倒數 |

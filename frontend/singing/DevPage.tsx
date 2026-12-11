@@ -8,6 +8,7 @@
  * - 麥克風診斷錄音：下載麥克風原始聲音＋每幀偵測結果，離線查音高為什麼抓不到（MicDiagnostic.tsx）。
  */
 import { Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
 import type { ScoringMode, SongData } from "@/contracts";
@@ -32,7 +33,10 @@ const DEMO = "demo";
 export default function DevPage() {
   use(browser("Dev tools use the microphone and Web Audio."));
   const fake = useFakeMicSettings();
-  const { data: song, error } = useAsync(() => songApi.getSong(DEMO), []);
+  // /dev?song=<id>：用別首歌測（例如本機放在 backend/data 的真實歌曲，要用 npm run dev:all）
+  const songId = useSearchParams().get("song") ?? DEMO;
+  const { data: song, error } = useAsync(() => songApi.getSong(songId), [songId]);
+  const chorus = song?.sections.find((s) => s.kind === "chorus")?.id ?? "chorus";
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,18 +67,18 @@ export default function DevPage() {
       </Card>
 
       <Card className="flex flex-col gap-3">
-        <CardTitle>快速前往（demo 歌）</CardTitle>
+        <CardTitle>快速前往（{song?.title ?? songId}）</CardTitle>
         <div className="flex flex-wrap gap-2">
           <LinkButton href="/onboarding">1 音域測試</LinkButton>
-          <LinkButton href={`/setup?song=${DEMO}`}>4 唱前設定</LinkButton>
-          <LinkButton href={`/sing?song=${DEMO}&key=-2&mode=training`}>5 完整演唱（−2，特訓）</LinkButton>
-          <LinkButton href={`/sing?song=${DEMO}&key=0&mode=casual`}>5 完整演唱（原調，娛樂）</LinkButton>
-          <LinkButton href={`/drill?song=${DEMO}&section=chorus&key=-2&mode=training`}>7 段落練習（副歌）</LinkButton>
+          <LinkButton href={`/setup?song=${songId}`}>4 唱前設定</LinkButton>
+          <LinkButton href={`/sing?song=${songId}&key=-2&mode=training`}>5 完整演唱（−2，特訓）</LinkButton>
+          <LinkButton href={`/sing?song=${songId}&key=0&mode=casual`}>5 完整演唱（原調，娛樂）</LinkButton>
+          <LinkButton href={`/drill?song=${songId}&section=${chorus}&key=-2&mode=training`}>7 段落練習（副歌）</LinkButton>
           <LinkButton href="/settings">9 設定（延遲校正、裝置檢查）</LinkButton>
         </div>
       </Card>
 
-      {error ? <ErrorNote error={error} /> : song ? <Playground song={song} /> : <PageFallback />}
+      {error ? <ErrorNote error={error} /> : song ? <Playground key={song.id} song={song} /> : <PageFallback />}
     </div>
   );
 }

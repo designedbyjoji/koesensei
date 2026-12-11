@@ -15,7 +15,7 @@ import { Button, cx } from "@/frontend/shared/ui";
 import { getActiveEchoCanceller } from "./audioEngine";
 import { startMicCapture } from "./micCapture";
 import { micKey, useMicSensitivity } from "./micSensitivity";
-import { PITCH_WINDOW, type PitchReading } from "./usePitch";
+import { LIVE_YIN_FALLBACK, PITCH_WINDOW, type PitchReading } from "./usePitch";
 import { encodeWavChannels, encodeWavMono } from "./wav";
 
 const MAX_SECONDS = 60;
@@ -110,7 +110,7 @@ export function MicDiagnostic({
         wavSampleRate: rec.sampleRate,
         wavStartTime: rec.startTime,
         gate,
-        detector: { algorithm: "yin", window: PITCH_WINDOW, threshold: 0.15, fallback: 0.25, fmin: 70, fmax: 1000 },
+        detector: { algorithm: "yin", window: PITCH_WINDOW, threshold: 0.15, fallback: LIVE_YIN_FALLBACK, fmin: 70, fmax: 1000, spikeTracker: true },
         frames,
       };
       download(new Blob([JSON.stringify(meta)], { type: "application/json" }), `koe-mic-${stamp}.json`);
