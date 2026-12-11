@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Card, CardTitle, cx } from "@/frontend/shared/ui";
 import { type ClickTestResult, ClickTestError, startClickTest } from "./clickTest";
 import { buildClickTrack, detectEcho } from "./latency";
+import { MicSensitivityControl } from "./MicSensitivityControl";
 import { useMicrophone } from "./useMicrophone";
 import { encodeWavMono } from "./wav";
 
@@ -125,6 +126,7 @@ export function DeviceCheck({
       </ul>
       <p className="mt-3 text-xs text-ink-3">試錄時會聽到幾聲「嗶」，請同時說幾句話；用來檢查音量，以及喇叭的聲音會不會被錄進去。</p>
       {result && <div className={cx("mt-2 text-sm", result.tone === "ok" ? "text-hit" : "text-warn")}>{result.text}</div>}
+      <MicSensitivityControl stream={mic.stream} requestStream={mic.request} />
     </Card>
   );
 }

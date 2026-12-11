@@ -152,7 +152,8 @@ export function createFakeMicStream(): MediaStream {
       stop();
       window.clearInterval(timer);
       window.removeEventListener("pointerdown", resume);
-      void ctx.close();
+      // stop() 可能被呼叫不只一次；關閉已關閉的 AudioContext 會丟 InvalidStateError
+      if (ctx.state !== "closed") void ctx.close().catch(() => {});
     };
   }
   return stream;

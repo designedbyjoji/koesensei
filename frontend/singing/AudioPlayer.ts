@@ -7,29 +7,50 @@
  * - 伴奏／人聲音量分開調（不影響錄音，錄音走麥克風）
  *
  * 時鐘以伴奏的 currentTime 為準。
+ * echoReference：改成經過共用 AudioContext 播放（見 audioEngine.ts），讓 usePitch 的回音消除知道喇叭正在播什麼。
+ * 只有 SingPage、/dev 開；不開時行為和以前完全一樣。
  * TODO(B)：若延遲或同步不夠準（目標 < 50 ms），改用 Web Audio AudioBufferSourceNode。
  */
 import { useEffect, useState } from "react";
 import type { Seconds, TimeRange } from "@/contracts";
+import { getAudioEngine, resumeAudioEngine } from "./audioEngine";
 
 export interface StemPlayerEvents {
   onLoop?: () => void;
   onEnded?: () => void;
 }
 
+export interface StemPlayerOptions {
+  /** 經過共用 AudioContext 播放，當作回音消除的參考訊號（預設 false） */
+  echoReference?: boolean;
+}
+
 export class StemPlayer {
   private inst: HTMLAudioElement;
   private voc: HTMLAudioElement | null;
+  /** echoReference 時用 GainNode 調音量（<audio>.volume 保持 1） */
+  private instGain: GainNode | null = null;
+  private vocGain: GainNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private endedFired = false;
   private range: TimeRange | null = null;
   private loop = false;
   private events: StemPlayerEvents = {};
 
-  constructor(instrumentalUrl: string, vocalsUrl?: string) {
+  constructor(instrumentalUrl: string, vocalsUrl?: string, options: StemPlayerOptions = {}) {
     this.inst = this.make(instrumentalUrl);
     this.voc = vocalsUrl ? this.make(vocalsUrl) : null;
-    if (this.voc) this.voc.volume = 0;
+    const engine = options.echoReference ? getAudioEngine() : null;
+    if (engine) {
+      const route = (el: HTMLAudioElement) => {
+        const gain = engine.ctx.createGain();
+        engine.ctx.createMediaElementSource(el).connect(gain).connect(engine.referenceBus);
+        return gain;
+      };
+      this.instGain = route(this.inst);
+      if (this.voc) this.vocGain = route(this.voc);
+    }
+    this.setVocalsVolume(0);
     this.inst.addEventListener("ended", () => this.handleEnd());
   }
 
@@ -58,6 +79,7 @@ export class StemPlayer {
       this.seek(this.range.start);
     }
     if (this.voc) this.voc.currentTime = this.inst.currentTime;
+    if (this.instGain) await resumeAudioEngine(); // 經過 AudioContext 時，context 沒在跑就聽不到
     await Promise.all([this.inst.play(), this.voc?.play()]);
     this.startWatch();
   }
@@ -93,12 +115,14 @@ export class StemPlayer {
   }
 
   setInstrumentalVolume(v: number) {
-    this.inst.volume = v;
+    if (this.instGain) this.instGain.gain.value = v;
+    else this.inst.volume = v;
   }
 
   /** 0 = 關閉導唱 */
   setVocalsVolume(v: number) {
-    if (this.voc) this.voc.volume = v;
+    if (this.vocGain) this.vocGain.gain.value = v;
+    else if (this.voc) this.voc.volume = v;
   }
 
   private handleEnd() {
@@ -132,14 +156,15 @@ export class StemPlayer {
 }
 
 /** 建立（並在網址改變時重建）StemPlayer；卸載時停止播放。只能在瀏覽器端元件使用。 */
-export function useStemPlayer(instrumentalUrl: string, vocalsUrl?: string) {
-  const key = `${instrumentalUrl}|${vocalsUrl ?? ""}`;
-  const [state, setState] = useState(() => ({ key, player: new StemPlayer(instrumentalUrl, vocalsUrl) }));
+export function useStemPlayer(instrumentalUrl: string, vocalsUrl?: string, options: StemPlayerOptions = {}) {
+  const echoReference = options.echoReference ?? false;
+  const key = `${instrumentalUrl}|${vocalsUrl ?? ""}|${echoReference}`;
+  const [state, setState] = useState(() => ({ key, player: new StemPlayer(instrumentalUrl, vocalsUrl, { echoReference }) }));
   let current = state;
   if (state.key !== key) {
     // 網址改變（例如換 key）：在 render 期間更新衍生 state
     state.player.pause();
-    current = { key, player: new StemPlayer(instrumentalUrl, vocalsUrl) };
+    current = { key, player: new StemPlayer(instrumentalUrl, vocalsUrl, { echoReference }) };
     setState(current);
   }
   const player = current.player;

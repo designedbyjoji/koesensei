@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsBetween } from "@/frontend/shared/music";
+import { centsBetween, foldCents } from "@/frontend/shared/music";
 import { detectPitch } from "./yin";
 
 function tone(hz: number, sr: number, n: number, harmonics = [1]) {
@@ -20,6 +20,18 @@ describe("YIN", () => {
   it("finds the fundamental of a harmonic-rich tone", () => {
     const est = detectPitch(tone(196, 44100, 2048, [1, 0.6, 0.4, 0.2]), 44100);
     expect(Math.abs(centsBetween(est.hz!, 196))).toBeLessThan(10);
+  });
+
+  it("still finds a voice partly masked by a different accompaniment note (fallback)", () => {
+    // 人聲 G3（196 Hz）＋ 喇叭漏進來、小一點聲的伴奏 C3（131 Hz）
+    const voice = tone(196, 48000, 2048, [1, 0.6, 0.4, 0.2]);
+    const accomp = tone(130.81, 48000, 2048, [1, 0.5]);
+    const mix = voice.map((v, i) => v + 0.5 * accomp[i]);
+    expect(detectPitch(mix, 48000, { fallback: null }).hz).toBeNull(); // 原版 YIN：整段判成沒有音高
+    const est = detectPitch(mix, 48000);
+    expect(est.hz).not.toBeNull();
+    // 可能差一個八度，但音名對（畫面與評分都會先 foldCents）
+    expect(Math.abs(foldCents(centsBetween(est.hz!, 196)))).toBeLessThan(50);
   });
 
   it("returns null for silence and noise", () => {
