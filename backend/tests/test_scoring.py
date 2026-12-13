@@ -195,3 +195,21 @@ def test_entire_song_sharp(song, session):
     result = analyze(song, session, curve)
 
     assert any(issue.kind == "sharp" for issue in result.issues)
+
+def test_entire_song_flat(song, session):
+    detune = lambda t: -100.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "flat" for issue in result.issues)
