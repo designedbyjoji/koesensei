@@ -102,3 +102,44 @@ def test_early_end_excludes_unreached_lines(song, session, clean_curve):
     assert {score.section_id for score in result.section_scores} == expected_sections
     assert result.total_score >= 90
 
+
+def test_line_onsets_tolerates_brief_pitch_dropout(song, session):
+    line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+
+    times = line.start + np.array([
+        -0.04, -0.02, 0.00, 0.02, 0.04, 0.06, 0.08, 0.10
+    ])
+    hz = np.array([
+        np.nan, np.nan, 220.0, 220.0,
+        np.nan, 220.0, 220.0, 220.0
+    ])
+
+    user = _Track(times=times, hz=hz)
+    result = _line_onsets(song, session, user, {line.index})
+
+    assert line.index in result
+    assert result[line.index] == pytest.approx(0.0)
+
+
+def test_line_onsets_rejects_single_pitch_sample(song, session):
+    line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+
+    times = line.start + np.array([
+        -0.04, -0.02, 0.00, 0.02, 0.04, 0.06
+    ])
+    hz = np.array([
+        np.nan, np.nan, 220.0, np.nan, np.nan, np.nan
+    ])
+
+    user = _Track(times=times, hz=hz)
+    result = _line_onsets(song, session, user, {line.index})
+
+    assert line.index not in result
