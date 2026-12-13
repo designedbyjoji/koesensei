@@ -157,13 +157,63 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
                   對比播放
                 </Button>
               </div>
-              {!issue.dismissed && (
-                <button type="button" onClick={() => dismiss(issue.id)} className="ml-8 mt-2 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
-                  我其實唱對了
+              {!issue.dismissed && !submittedIssueIds.includes(issue.id) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    confirmingIssueId === issue.id
+                      ? cancelIssueConfirmation()
+                      : openIssueConfirmation(issue.id)
+                  }
+                  className="ml-8 mt-2 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink"
+                >
+                  {confirmingIssueId === issue.id ? "收起確認" : "我其實唱對了"}
                 </button>
               )}
+              
               {comparing === issue.id && (
-                <ComparePlayback song={song} analysis={analysis} range={issue.compareRange} latencyOffset={profile.settings.latencyOffset} />
+                <ComparePlayback
+                  song={song}
+                  analysis={analysis}
+                  range={issue.compareRange}
+                  latencyOffset={profile.settings.latencyOffset}
+                />
+              )}
+              
+              {confirmingIssueId === issue.id && (
+                <div className="ml-8 mt-3 rounded-lg border border-line bg-bg/40 p-4">
+                  <div className="text-sm font-medium">再次確認這段演唱</div>
+                  <p className="mt-1 text-xs text-ink-2">
+                    請先聽原音與自己的錄音，再確認是否要回報。提交後不會立即修改本次評分或分析結果。
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button
+                      className="px-3 py-1 text-xs"
+                      onClick={() => void submitIssueFeedback(issue.id)}
+                      disabled={submittingIssueId === issue.id}
+                    >
+                      {submittingIssueId === issue.id ? "提交中…" : "確認回報"}
+                    </Button>
+                    <Button
+                      className="px-3 py-1 text-xs"
+                      onClick={cancelIssueConfirmation}
+                      disabled={submittingIssueId === issue.id}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                  {feedbackErrorIssueId === issue.id && (
+                    <p className="mt-2 text-xs text-fail">
+                      回報未能送出，請稍後再試。
+                    </p>
+                  )}
+                </div>
+              )}
+              
+              {submittedIssueIds.includes(issue.id) && (
+                <p className="ml-8 mt-2 text-xs text-hit">
+                  已收到回報。本次分析結果暫時不變。
+                </p>
               )}
             </div>
           ))}
