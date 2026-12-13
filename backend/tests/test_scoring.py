@@ -8,6 +8,7 @@ from backend.coach.scoring import (
     analyze,
     fold_cents,
 )
+from backend.contracts import PitchCurve
 from backend.tests.conftest import synth_singing
 
 SR = 16000
@@ -35,6 +36,39 @@ def test_clean_singing_scores_high(song, session, clean_curve):
     assert not [i for i in result.issues if i.kind in ("flat", "sharp")]
     # 使用者曲線已換到歌曲時間軸
     assert result.user_pitch.start_time == pytest.approx(-session.latency_offset)
+
+
+
+def test_small_pitch_deviation_is_not_reported_as_issue(song, session):
+    ref = song.reference_pitch
+    hop = ref.hop_seconds
+    sample_count = int(np.ceil((song.duration + session.latency_offset) / hop))
+    detune_ratio = 2 ** (30.0 / 1200.0)
+    hz = []
+
+    for i in range(sample_count):
+        song_time = i * hop - session.latency_offset
+        frame = int(round((song_time - ref.start_time) / hop))
+
+        if 0 <= frame < len(ref.hz) and ref.hz[frame] is not None:
+            target = ref.hz[frame] * 2 ** (session.key_shift / 12)
+            hz.append(target * detune_ratio)
+        else:
+            hz.append(None)
+
+    curve = PitchCurve(
+        hop_seconds=hop,
+        start_time=0.0,
+        hz=hz,
+    )
+    result = analyze(song, session, curve)
+
+    assert result.total_score >= 90
+    assert not [
+        issue for issue in result.issues
+        if issue.kind in ("flat", "sharp")
+    ]
+
 
 
 def test_detuned_word_is_top_issue(song, session):
