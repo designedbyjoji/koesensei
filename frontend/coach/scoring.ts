@@ -79,28 +79,47 @@ export function scoreLine(line: LyricLine, samples: PitchSample[], keyShift: Sem
   // 進拍：尋找句首附近「無音高 → 有音高」的轉換點。
   // 避免把上一句仍在延續的尾音誤認為本句起唱點。
   const first = line.words[0];
+    
   const onsetIndex = samples.findIndex((s, i) => {
     const inWindow =
       s.t >= first.start - 0.35 &&
       s.t <= first.start + 0.35;
-  
-    const isVoiced = s.hz !== null;
   
     const previousIsUnvoiced =
       i > 0 &&
       samples[i - 1].hz === null &&
       samples[i - 1].t >= first.start - 0.35;
   
-    // 起唱後至少連續 3 筆有音高，避免短暫掉幀造成假起唱
-    const hasSustainedVoicing =
-      samples.slice(i, i + 3).length === 3 &&
-      samples.slice(i, i + 3).every((sample) => sample.hz !== null);
+    if (!inWindow || s.hz === null || !previousIsUnvoiced) {
+      return false;
+    }
   
-    return inWindow && isVoiced && previousIsUnvoiced && hasSustainedVoicing;
+    // 起唱後 0.10 秒內確認音高持續，允許短暫掉幀
+    let voicedCount = 0;
+    let consecutiveVoiced = 0;
+    let maxConsecutiveVoiced = 0;
+  
+    for (let j = i; j < samples.length; j++) {
+      if (samples[j].t - s.t > 0.10) break;
+  
+      if (samples[j].hz !== null) {
+        voicedCount += 1;
+        consecutiveVoiced += 1;
+        maxConsecutiveVoiced = Math.max(
+          maxConsecutiveVoiced,
+          consecutiveVoiced,
+        );
+      } else {
+        consecutiveVoiced = 0;
+      }
+    }
+  
+    return voicedCount >= 3 && maxConsecutiveVoiced >= 2;
 });
 
 const onset = onsetIndex >= 0 ? samples[onsetIndex] : null;
 const timingOffset = onset ? onset.t - first.start : null;
+
   
   const timing: Timing =
     timingOffset === null ? "onTime" : timingOffset < -TIMING_TOLERANCE ? "early" : timingOffset > TIMING_TOLERANCE ? "late" : "onTime";
