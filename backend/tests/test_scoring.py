@@ -2,7 +2,12 @@ import numpy as np
 import pytest
 
 from backend.coach.pitch import yin
-from backend.coach.scoring import analyze, fold_cents
+from backend.coach.scoring import (
+    _Track,
+    _line_onsets,
+    analyze,
+    fold_cents,
+)
 from backend.tests.conftest import synth_singing
 
 SR = 16000
