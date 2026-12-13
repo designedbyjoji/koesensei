@@ -39,7 +39,7 @@ def test_clean_singing_scores_high(song, session, clean_curve):
 
 
 
-def test_small_pitch_deviation_is_reported_by_current_threshold(song, session):
+def test_small_pitch_deviation_is_not_reported_as_issue(song, session):
     ref = song.reference_pitch
     hop = ref.hop_seconds
     sample_count = int(np.ceil((song.duration + session.latency_offset) / hop))
@@ -64,7 +64,10 @@ def test_small_pitch_deviation_is_reported_by_current_threshold(song, session):
     result = analyze(song, session, curve)
 
     assert result.total_score >= 90
-    assert any(issue.kind == "sharp" for issue in result.issues)
+    assert not [
+        issue for issue in result.issues
+        if issue.kind in ("flat", "sharp")
+    ]
 
 
 
