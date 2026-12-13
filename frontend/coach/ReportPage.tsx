@@ -10,7 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { use, useState } from "react";
 import { browser } from "react-dom";
 import type { AnalysisResult, Confidence, SongData, Timing } from "@/contracts";
-import { updateAnalysis, useAnalyses, usePracticeMap, useProfile } from "@/frontend/practice/store";
+import { useAnalyses, usePracticeMap, useProfile } from "@/frontend/practice/store";
 import { formatKey } from "@/frontend/shared/music";
 import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, Card, ErrorNote, LinkButton, PageFallback, PageHeader, PASS_BG, PASS_LABEL, PASS_TONE, Stat, cx } from "@/frontend/shared/ui";
@@ -44,6 +44,10 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
   const profile = useProfile();
   const record = usePracticeMap()[song.id];
   const [comparing, setComparing] = useState<string | null>(null);
+  const [confirmingIssueId, setConfirmingIssueId] = useState<string | null>(null);
+  const [submittedIssueIds, setSubmittedIssueIds] = useState<string[]>([]);
+  const [submittingIssueId, setSubmittingIssueId] = useState<string | null>(null);
+  const [feedbackErrorIssueId, setFeedbackErrorIssueId] = useState<string | null>(null);
 
   const history = [...(record?.history ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   const idx = history.findIndex((h) => h.analysisId === analysis.id);
@@ -55,13 +59,40 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
     `/drill?song=${song.id}&section=${sectionId}&key=${analysis.keyShift}&mode=${analysis.mode}`;
   const rec = analysis.recommendedSectionId;
 
-  function dismiss(issueId: string) {
-    updateAnalysis(analysis.id, {
-      issues: analysis.issues.map((i) => (i.id === issueId ? { ...i, dismissed: true } : i)),
-    });
-    void coachApi.feedback({ type: "issueDismissed", analysisId: analysis.id, issueId });
+  function openIssueConfirmation(issueId: string) {
+  setConfirmingIssueId(issueId);
+  setComparing(issueId);
+  setFeedbackErrorIssueId(null);
+}
+  
+  function cancelIssueConfirmation() {
+    setConfirmingIssueId(null);
+    setComparing(null);
+    setFeedbackErrorIssueId(null);
   }
-
+  
+  async function submitIssueFeedback(issueId: string) {
+    setSubmittingIssueId(issueId);
+    setFeedbackErrorIssueId(null);
+  
+    try {
+      await coachApi.feedback({
+        type: "issueDismissed",
+        analysisId: analysis.id,
+        issueId,
+      });
+  
+      setSubmittedIssueIds((prev) =>
+        prev.includes(issueId) ? prev : [...prev, issueId],
+      );
+      setConfirmingIssueId(null);
+    } catch {
+      setFeedbackErrorIssueId(issueId);
+    } finally {
+      setSubmittingIssueId(null);
+    }
+  }
+  
   return (
     <div className="grid max-w-7xl grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
       <div className="min-w-0">
