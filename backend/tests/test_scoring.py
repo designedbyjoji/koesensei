@@ -65,3 +65,35 @@ def test_casual_is_more_lenient(song, session):
     assert chorus(training).state == "fail"
     assert chorus(casual).score > chorus(training).score
     assert training.recommended_section_id == "chorus"
+
+
+def test_early_end_excludes_unreached_lines(song, session, clean_curve):
+    # 只保留錄音到第一句結束後；後續句子不應被當成未命中而扣分。
+    first_line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+    cutoff = first_line.end + 0.05
+    rec_cutoff = session.latency_offset + (
+        cutoff - session.range.start
+    ) / session.playback_rate
+    sample_count = max(
+        1,
+        int(np.floor((rec_cutoff - clean_curve.start_time) / clean_curve.hop_seconds)) + 1,
+    )
+    shortened_curve = clean_curve.model_copy(
+        update={"hz": clean_curve.hz[:sample_count]}
+    )
+
+    result = analyze(song, session, shortened_curve, created_at="early-end")
+
+    expected_sections = {
+        line.section_id for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= min(session.range.end, cutoff) + 1e-6
+    }
+    assert expected_sections
+    assert {score.section_id for score in result.section_scores} == expected_sections
+    assert result.total_score >= 90
+
