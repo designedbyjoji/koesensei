@@ -253,3 +253,25 @@ def test_gradual_pitch_drift_is_reported(song, session):
     result = analyze(song, session, curve)
 
     assert any(issue.kind == "flat" for issue in result.issues)
+
+def test_missing_singing_is_detected(song, session):
+    def detune(t):
+        return 0.0
+
+    audio = synth_singing(
+        song,
+        session.key_shift,
+        session.latency_offset,
+        SR,
+        detune,
+    )
+
+    # 將 10–15 秒區間的音訊靜音
+    start = int(10.0 * SR)
+    end = int(15.0 * SR)
+    audio[start:end] = 0.0
+
+    curve = yin(audio, SR)
+    result = analyze(song, session, curve)
+
+    assert result.total_score < 100
