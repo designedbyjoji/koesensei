@@ -177,3 +177,142 @@ def test_line_onsets_rejects_single_pitch_sample(song, session):
     result = _line_onsets(song, session, user, {line.index})
 
     assert line.index not in result
+
+def test_entire_song_sharp(song, session):
+    detune = lambda t: 100.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "sharp" for issue in result.issues)
+
+def test_entire_song_flat(song, session):
+    detune = lambda t: -100.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "flat" for issue in result.issues)
+
+def test_local_pitch_deviation_is_reported(song, session):
+    def detune(t):
+        return 100.0 if 10.0 <= t <= 15.0 else 0.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "sharp" for issue in result.issues)
+
+def test_gradual_pitch_drift_is_reported(song, session):
+    def detune(t):
+        if 10.0 <= t <= 15.0:
+            return -(t - 10.0) * 20.0
+        return 0.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "flat" for issue in result.issues)
+
+def test_missing_singing_is_detected(song, session):
+    def detune(t):
+        return 0.0
+
+    audio = synth_singing(
+        song,
+        session.key_shift,
+        session.latency_offset,
+        SR,
+        detune,
+    )
+
+    # 將 10–15 秒區間的音訊靜音
+    start = int(10.0 * SR)
+    end = int(15.0 * SR)
+    audio[start:end] = 0.0
+
+    curve = yin(audio, SR)
+    result = analyze(song, session, curve)
+
+    assert result.total_score < 100
+
+def test_moderate_local_pitch_deviation_is_reported(song, session):
+    def detune(t):
+        return 60.0 if 10.0 <= t <= 15.0 else 0.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "sharp" for issue in result.issues)
+
+def test_small_local_pitch_deviation_is_not_reported(song, session):
+    def detune(t):
+        return 30.0 if 10.0 <= t <= 15.0 else 0.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert not any(
+        issue.kind in ("sharp", "flat")
+        for issue in result.issues
+    )
