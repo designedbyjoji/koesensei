@@ -171,22 +171,51 @@ def _line_onsets(
     user: _Track,
     eligible_lines: set[int],
 ) -> dict[int, float]:
-    
     out: dict[int, float] = {}
     prev_end = -1e9
+
     for line in sorted(song.lines, key=lambda l: l.start):
         if line.end <= session.range.start + 1e-6:
             prev_end = line.end
             continue
         if line.index not in eligible_lines:
             continue
+
         # 不要把上一句的尾音當成這句的起唱
         window_start = max(line.start - ONSET_WINDOW, prev_end + 0.05)
         prev_end = line.end
+
         t, hz = user.window(window_start, line.start + ONSET_WINDOW)
-        voiced_t = t[~np.isnan(hz)]
-        if len(voiced_t):
-            out[line.index] = float(voiced_t[0] - line.start)
+
+        for i in range(1, len(t)):
+            # 必須是無音高轉為有音高
+            if np.isnan(hz[i - 1]) or not np.isnan(hz[i]):
+                continue
+
+            # 候選起唱點後 0.10 秒內確認音高是否持續
+            voiced_count = 0
+            consecutive_voiced = 0
+            max_consecutive_voiced = 0
+
+            for j in range(i, len(t)):
+                if t[j] - t[i] > 0.10:
+                    break
+
+                if not np.isnan(hz[j]):
+                    voiced_count += 1
+                    consecutive_voiced += 1
+                    max_consecutive_voiced = max(
+                        max_consecutive_voiced,
+                        consecutive_voiced,
+                    )
+                else:
+                    consecutive_voiced = 0
+
+            # 至少 3 筆有音高，且至少連續 2 筆
+            if voiced_count >= 3 and max_consecutive_voiced >= 2:
+                out[line.index] = float(t[i] - line.start)
+                break
+
     return out
 
 
