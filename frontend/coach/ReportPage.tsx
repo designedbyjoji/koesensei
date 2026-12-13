@@ -60,10 +60,10 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
   const rec = analysis.recommendedSectionId;
 
   function openIssueConfirmation(issueId: string) {
-  setConfirmingIssueId(issueId);
-  setComparing(issueId);
-  setFeedbackErrorIssueId(null);
-}
+    setConfirmingIssueId(issueId);
+    setComparing(issueId);
+    setFeedbackErrorIssueId(null);
+  }
   
   function cancelIssueConfirmation() {
     setConfirmingIssueId(null);
