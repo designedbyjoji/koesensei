@@ -111,6 +111,19 @@ def _target_hz(word: LyricWord, ref: _Track, key_shift: int) -> Optional[float]:
     return base * 2.0 ** (key_shift / 12.0)
 
 
+def _reached_lines(song: SongData, session: SingingSession, user: _Track) -> set[int]:
+    """只保留錄音最後一個音高樣本已抵達的完整歌詞句子。"""
+    reached = float(user.times[-1]) if len(user.times) else session.range.start
+    cutoff = min(session.range.end, reached)
+    return {
+        line.index
+        for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= cutoff + 1e-6
+    }
+
+
+
 def _word_stats(song: SongData, session: SingingSession, user: _Track, ref: _Track) -> list[_WordStat]:
     tol = TOLERANCE_CENTS[session.mode]
     hop = user.times[1] - user.times[0] if len(user.times) > 1 else 0.02
