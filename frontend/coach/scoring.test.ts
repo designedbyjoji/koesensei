@@ -59,6 +59,145 @@ describe("scoreLine", () => {
     const silent = sing(line).map((s) => ({ ...s, hz: null }));
     expect(scoreLine(line, silent, 0, "training").feedback).toContain("沒聽到聲音");
   });
+
+  it("does not mistake the previous line's tail for the next line's onset", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+    { t: 1.9, hz: 220 },
+    { t: 1.91, hz: 220 },
+    { t: 2.0, hz: null },
+    { t: 2.1, hz: null },
+    { t: 2.2, hz: 220 },
+    { t: 2.3, hz: 220 },
+    { t: 2.4, hz: 220 },
+    { t: 2.5, hz: 220 },
+    { t: 2.6, hz: 220 },
+  ];
+
+  const result = scoreLine(nextLine, samples, 0, "training");
+    
+  expect(result.timing).toBe("onTime");
+  expect(result.timingOffset).toBeCloseTo(0);
+});
+
+  it("detects an on-time entrance after a short silence", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+    { t: 2.0, hz: null },
+    { t: 2.1, hz: null },
+    { t: 2.2, hz: 220 },
+    { t: 2.3, hz: 220 },
+    { t: 2.4, hz: 220 },
+  ];
+
+  const result = scoreLine(nextLine, samples, 0, "training");
+
+  expect(result.timing).toBe("onTime");
+  expect(result.timingOffset).toBeCloseTo(0);
+});
+
+  it("still detects a genuinely early entrance", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+  { t: 1.9, hz: null },
+  { t: 2.0, hz: 220 },
+  { t: 2.04, hz: 220 },
+  { t: 2.08, hz: 220 },
+  { t: 2.1, hz: 220 },
+  { t: 2.2, hz: 220 },
+  { t: 2.3, hz: 220 },
+];
+
+  const result = scoreLine(nextLine, samples, 0, "training");
+
+  expect(result.timing).toBe("early");
+  expect(result.timingOffset).toBeCloseTo(-0.2);
+});
+
+  it("does not mistake a brief pitch dropout for a new onset", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+    { t: 1.9, hz: null },
+    { t: 2.0, hz: 220 },
+    { t: 2.02, hz: 220 },
+    { t: 2.04, hz: null },
+    { t: 2.06, hz: 220 },
+    { t: 2.08, hz: 220 },
+    { t: 2.10, hz: 220 },
+    { t: 2.12, hz: 220 },
+    { t: 2.14, hz: 220 },
+  ];
+    
+  const result = scoreLine(nextLine, samples, 0, "training");
+
+  expect(result.timing).toBe("early");
+  expect(result.timingOffset).toBeCloseTo(-0.2);
+});
+
+  it("detects a genuine onset with sustained voicing", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+    { t: 1.9, hz: null },
+    { t: 2.0, hz: null },
+    { t: 2.1, hz: null },
+    { t: 2.2, hz: 220 },
+    { t: 2.22, hz: 220 },
+    { t: 2.24, hz: 220 },
+    { t: 2.26, hz: 220 },
+    { t: 2.28, hz: 220 },
+  ];
+
+  const result = scoreLine(nextLine, samples, 0, "training");
+
+  expect(result.timing).toBe("onTime");
+  expect(result.timingOffset).toBeCloseTo(0);
+});
+  
 });
 
 describe("helpers", () => {

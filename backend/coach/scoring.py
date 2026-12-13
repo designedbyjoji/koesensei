@@ -111,11 +111,33 @@ def _target_hz(word: LyricWord, ref: _Track, key_shift: int) -> Optional[float]:
     return base * 2.0 ** (key_shift / 12.0)
 
 
-def _word_stats(song: SongData, session: SingingSession, user: _Track, ref: _Track) -> list[_WordStat]:
+def _reached_lines(song: SongData, session: SingingSession, user: _Track) -> set[int]:
+    """只保留錄音最後一個音高樣本已抵達的完整歌詞句子。"""
+    reached = float(user.times[-1]) if len(user.times) else session.range.start
+    cutoff = min(session.range.end, reached)
+    return {
+        line.index
+        for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= cutoff + 1e-6
+    }
+
+
+
+def _word_stats(
+    song: SongData,
+    session: SingingSession,
+    user: _Track,
+    ref: _Track,
+    eligible_lines: set[int],
+) -> list[_WordStat]:
+    
     tol = TOLERANCE_CENTS[session.mode]
     hop = user.times[1] - user.times[0] if len(user.times) > 1 else 0.02
     stats: list[_WordStat] = []
     for line in song.lines:
+        if line.index not in eligible_lines:
+            continue
         for wi, word in enumerate(line.words):
             if word.start < session.range.start - 1e-6 or word.end > session.range.end + 1e-6:
                 continue
@@ -143,20 +165,57 @@ def _word_stats(song: SongData, session: SingingSession, user: _Track, ref: _Tra
     return stats
 
 
-def _line_onsets(song: SongData, session: SingingSession, user: _Track) -> dict[int, float]:
+def _line_onsets(
+    song: SongData,
+    session: SingingSession,
+    user: _Track,
+    eligible_lines: set[int],
+) -> dict[int, float]:
     out: dict[int, float] = {}
     prev_end = -1e9
+
     for line in sorted(song.lines, key=lambda l: l.start):
-        if line.start < session.range.start - 1e-6 or line.end > session.range.end + 1e-6:
+        if line.end <= session.range.start + 1e-6:
             prev_end = line.end
             continue
+        if line.index not in eligible_lines:
+            continue
+
         # 不要把上一句的尾音當成這句的起唱
         window_start = max(line.start - ONSET_WINDOW, prev_end + 0.05)
         prev_end = line.end
+
         t, hz = user.window(window_start, line.start + ONSET_WINDOW)
-        voiced_t = t[~np.isnan(hz)]
-        if len(voiced_t):
-            out[line.index] = float(voiced_t[0] - line.start)
+
+        for i in range(1, len(t)):
+            # 必須是無音高轉為有音高
+            if not np.isnan(hz[i - 1]) or np.isnan(hz[i]):
+                continue
+
+            # 候選起唱點後 0.10 秒內確認音高是否持續
+            voiced_count = 0
+            consecutive_voiced = 0
+            max_consecutive_voiced = 0
+
+            for j in range(i, len(t)):
+                if t[j] - t[i] > 0.10:
+                    break
+
+                if not np.isnan(hz[j]):
+                    voiced_count += 1
+                    consecutive_voiced += 1
+                    max_consecutive_voiced = max(
+                        max_consecutive_voiced,
+                        consecutive_voiced,
+                    )
+                else:
+                    consecutive_voiced = 0
+
+            # 至少 3 筆有音高，且至少連續 2 筆
+            if voiced_count >= 3 and max_consecutive_voiced >= 2:
+                out[line.index] = float(t[i] - line.start)
+                break
+
     return out
 
 
@@ -245,8 +304,9 @@ def analyze(
     ref = _Track.from_curve(song.reference_pitch)
     sections = {s.id: s for s in song.sections}
 
-    stats = _word_stats(song, session, user, ref)
-    onsets = _line_onsets(song, session, user)
+    eligible_lines = _reached_lines(song, session, user)
+    stats = _word_stats(song, session, user, ref, eligible_lines)
+    onsets = _line_onsets(song, session, user, eligible_lines)
 
     # ---- 分段分數
     section_ids = [s.id for s in song.sections if any(st.line.section_id == s.id for st in stats)]

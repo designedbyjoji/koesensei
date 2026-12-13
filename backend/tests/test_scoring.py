@@ -2,7 +2,12 @@ import numpy as np
 import pytest
 
 from backend.coach.pitch import yin
-from backend.coach.scoring import analyze, fold_cents
+from backend.coach.scoring import (
+    _Track,
+    _line_onsets,
+    analyze,
+    fold_cents,
+)
 from backend.tests.conftest import synth_singing
 
 SR = 16000
@@ -65,3 +70,76 @@ def test_casual_is_more_lenient(song, session):
     assert chorus(training).state == "fail"
     assert chorus(casual).score > chorus(training).score
     assert training.recommended_section_id == "chorus"
+
+
+def test_early_end_excludes_unreached_lines(song, session, clean_curve):
+    # 只保留錄音到第一句結束後；後續句子不應被當成未命中而扣分。
+    first_line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+    cutoff = first_line.end + 0.05
+    rec_cutoff = session.latency_offset + (
+        cutoff - session.range.start
+    ) / session.playback_rate
+    sample_count = max(
+        1,
+        int(np.floor((rec_cutoff - clean_curve.start_time) / clean_curve.hop_seconds)) + 1,
+    )
+    shortened_curve = clean_curve.model_copy(
+        update={"hz": clean_curve.hz[:sample_count]}
+    )
+
+    result = analyze(song, session, shortened_curve, created_at="early-end")
+
+    expected_sections = {
+        line.section_id for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= min(session.range.end, cutoff) + 1e-6
+    }
+    assert expected_sections
+    assert {score.section_id for score in result.section_scores} == expected_sections
+    assert result.total_score >= 90
+
+
+def test_line_onsets_tolerates_brief_pitch_dropout(song, session):
+    line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+
+    times = line.start + np.array([
+        -0.04, -0.02, 0.00, 0.02, 0.04, 0.06, 0.08, 0.10
+    ])
+    hz = np.array([
+        np.nan, np.nan, 220.0, 220.0,
+        np.nan, 220.0, 220.0, 220.0
+    ])
+
+    user = _Track(times=times, hz=hz)
+    result = _line_onsets(song, session, user, {line.index})
+
+    assert line.index in result
+    assert result[line.index] == pytest.approx(0.0)
+
+
+def test_line_onsets_rejects_single_pitch_sample(song, session):
+    line = next(
+        line for line in song.lines
+        if line.start >= session.range.start - 1e-6
+        and line.end <= session.range.end + 1e-6
+    )
+
+    times = line.start + np.array([
+        -0.04, -0.02, 0.00, 0.02, 0.04, 0.06
+    ])
+    hz = np.array([
+        np.nan, np.nan, 220.0, np.nan, np.nan, np.nan
+    ])
+
+    user = _Track(times=times, hz=hz)
+    result = _line_onsets(song, session, user, {line.index})
+
+    assert line.index not in result
