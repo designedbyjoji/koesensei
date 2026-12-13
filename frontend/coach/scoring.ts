@@ -80,19 +80,23 @@ export function scoreLine(line: LyricLine, samples: PitchSample[], keyShift: Sem
   // 避免把上一句仍在延續的尾音誤認為本句起唱點。
   const first = line.words[0];
   const onsetIndex = samples.findIndex((s, i) => {
-  const inWindow =
-    s.t >= first.start - 0.35 &&
-    s.t <= first.start + 0.35;
-
-  const isVoiced = s.hz !== null;
-
-  // 必須確認前一筆取樣無音高，而且位於句首之後
-  const previousIsUnvoiced =
-    i > 0 &&
-    samples[i - 1].hz === null &&
-    samples[i - 1].t >= first.start - 0.35;
-
-  return inWindow && isVoiced && previousIsUnvoiced;
+    const inWindow =
+      s.t >= first.start - 0.35 &&
+      s.t <= first.start + 0.35;
+  
+    const isVoiced = s.hz !== null;
+  
+    const previousIsUnvoiced =
+      i > 0 &&
+      samples[i - 1].hz === null &&
+      samples[i - 1].t >= first.start - 0.35;
+  
+    // 起唱後至少連續 3 筆有音高，避免短暫掉幀造成假起唱
+    const hasSustainedVoicing =
+      samples.slice(i, i + 3).length === 3 &&
+      samples.slice(i, i + 3).every((sample) => sample.hz !== null);
+  
+    return inWindow && isVoiced && previousIsUnvoiced && hasSustainedVoicing;
 });
 
 const onset = onsetIndex >= 0 ? samples[onsetIndex] : null;
