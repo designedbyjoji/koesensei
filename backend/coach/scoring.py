@@ -124,11 +124,20 @@ def _reached_lines(song: SongData, session: SingingSession, user: _Track) -> set
 
 
 
-def _word_stats(song: SongData, session: SingingSession, user: _Track, ref: _Track) -> list[_WordStat]:
+def _word_stats(
+    song: SongData,
+    session: SingingSession,
+    user: _Track,
+    ref: _Track,
+    eligible_lines: set[int],
+) -> list[_WordStat]:
+    
     tol = TOLERANCE_CENTS[session.mode]
     hop = user.times[1] - user.times[0] if len(user.times) > 1 else 0.02
-    stats: list[_WordStat] = []
+        stats: list[_WordStat] = []
     for line in song.lines:
+        if line.index not in eligible_lines:
+            continue
         for wi, word in enumerate(line.words):
             if word.start < session.range.start - 1e-6 or word.end > session.range.end + 1e-6:
                 continue
@@ -156,12 +165,20 @@ def _word_stats(song: SongData, session: SingingSession, user: _Track, ref: _Tra
     return stats
 
 
-def _line_onsets(song: SongData, session: SingingSession, user: _Track) -> dict[int, float]:
-    out: dict[int, float] = {}
+def _line_onsets(
+    song: SongData,
+    session: SingingSession,
+    user: _Track,
+    eligible_lines: set[int],
+) -> dict[int, float]:
+    
+        out: dict[int, float] = {}
     prev_end = -1e9
     for line in sorted(song.lines, key=lambda l: l.start):
-        if line.start < session.range.start - 1e-6 or line.end > session.range.end + 1e-6:
+        if line.end <= session.range.start + 1e-6:
             prev_end = line.end
+            continue
+        if line.index not in eligible_lines:
             continue
         # 不要把上一句的尾音當成這句的起唱
         window_start = max(line.start - ONSET_WINDOW, prev_end + 0.05)
@@ -258,8 +275,9 @@ def analyze(
     ref = _Track.from_curve(song.reference_pitch)
     sections = {s.id: s for s in song.sections}
 
-    stats = _word_stats(song, session, user, ref)
-    onsets = _line_onsets(song, session, user)
+    eligible_lines = _reached_lines(song, session, user)
+    stats = _word_stats(song, session, user, ref, eligible_lines)
+    onsets = _line_onsets(song, session, user, eligible_lines)
 
     # ---- 分段分數
     section_ids = [s.id for s in song.sections if any(st.line.section_id == s.id for st in stats)]
