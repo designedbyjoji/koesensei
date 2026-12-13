@@ -10,7 +10,7 @@ import { centsBetween, foldCents, type PitchSample, shiftHz } from "@/frontend/s
 /** 音準容許範圍（音分）：特訓 ±50、娛樂 ±100 */
 export const TOLERANCE_CENTS: Record<ScoringMode, Cents> = { casual: 100, training: 50 };
 /** 段落練習一次「達標」的分數門檻 */
-export const PASS_THRESHOLD: Record<ScoringMode, number> = { casual: 70, training: 80 };
+export const PASS_THRESHOLD: Record<ScoringMode, number> = { casual: 75, training: 85 };
 /** 進拍判定：起唱偏移超過這個秒數算稍早／稍晚 */
 export const TIMING_TOLERANCE: Seconds = 0.08;
 /** 音準問題提示門檻（音分） */
