@@ -294,3 +294,25 @@ def test_moderate_local_pitch_deviation_is_reported(song, session):
     result = analyze(song, session, curve)
 
     assert any(issue.kind == "sharp" for issue in result.issues)
+
+def test_small_local_pitch_deviation_is_not_reported(song, session):
+    def detune(t):
+        return 30.0 if 10.0 <= t <= 15.0 else 0.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert not any(
+        issue.kind in ("sharp", "flat")
+        for issue in result.issues
+    )
