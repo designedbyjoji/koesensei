@@ -189,7 +189,7 @@ def _line_onsets(
 
         for i in range(1, len(t)):
             # 必須是無音高轉為有音高
-            if np.isnan(hz[i - 1]) or not np.isnan(hz[i]):
+            if not np.isnan(hz[i - 1]) or np.isnan(hz[i]):
                 continue
 
             # 候選起唱點後 0.10 秒內確認音高是否持續
