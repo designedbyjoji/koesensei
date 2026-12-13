@@ -13,6 +13,8 @@ export const TOLERANCE_CENTS: Record<ScoringMode, Cents> = { casual: 100, traini
 export const PASS_THRESHOLD: Record<ScoringMode, number> = { casual: 70, training: 80 };
 /** 進拍判定：起唱偏移超過這個秒數算稍早／稍晚 */
 export const TIMING_TOLERANCE: Seconds = 0.08;
+/** 音準問題提示門檻（音分） */
+export const PITCH_ISSUE_CENTS: Cents = 50;
 
 export function passState(score: number, mode: ScoringMode): PassState {
   const pass = mode === "training" ? 85 : 75;
@@ -131,9 +133,9 @@ const timingOffset = onset ? onset.t - first.start : null;
       ? "沒聽到聲音"
       : hitRate >= 0.6
         ? "音準 ✓"
-        : meanCents !== null && meanCents < -25
+        : meanCents !== null && meanCents < -PITCH_ISSUE_CENTS
           ? "偏低"
-          : meanCents !== null && meanCents > 25
+          : meanCents !== null && meanCents > PITCH_ISSUE_CENTS
             ? "偏高"
             : "不太穩";
   const timingText = { early: "進拍稍早", late: "進拍稍晚", onTime: "進拍 ✓" }[timing];
