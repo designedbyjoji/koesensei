@@ -177,3 +177,21 @@ def test_line_onsets_rejects_single_pitch_sample(song, session):
     result = _line_onsets(song, session, user, {line.index})
 
     assert line.index not in result
+
+def test_entire_song_sharp(song, session):
+    detune = lambda t: 100.0
+
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+
+    result = analyze(song, session, curve)
+
+    assert any(issue.kind == "sharp" for issue in result.issues)
