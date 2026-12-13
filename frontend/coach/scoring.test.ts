@@ -59,6 +59,36 @@ describe("scoreLine", () => {
     const silent = sing(line).map((s) => ({ ...s, hz: null }));
     expect(scoreLine(line, silent, 0, "training").feedback).toContain("沒聽到聲音");
   });
+
+  it("does not mistake the previous line's tail for the next line's onset", () => {
+  const nextLine: LyricLine = {
+    index: 1,
+    sectionId: "verseA",
+    start: 2.2,
+    end: 2.7,
+    words: [
+      { text: "你", start: 2.2, end: 2.7, targetHz: 220 },
+    ],
+  };
+
+  const samples: PitchSample[] = [
+    { t: 1.9, hz: 220 },
+    { t: 1.91, hz: 220 },
+    { t: 2.0, hz: null },
+    { t: 2.1, hz: null },
+    { t: 2.2, hz: 220 },
+    { t: 2.3, hz: 220 },
+    { t: 2.4, hz: 220 },
+    { t: 2.5, hz: 220 },
+    { t: 2.6, hz: 220 },
+  ];
+
+  const result = scoreLine(nextLine, samples, 0, "training");
+
+  expect(result.timing).toBe("onTime");
+  expect(result.timingOffset).toBeCloseTo(0);
+});
+  
 });
 
 describe("helpers", () => {
