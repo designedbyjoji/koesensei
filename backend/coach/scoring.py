@@ -134,7 +134,7 @@ def _word_stats(
     
     tol = TOLERANCE_CENTS[session.mode]
     hop = user.times[1] - user.times[0] if len(user.times) > 1 else 0.02
-        stats: list[_WordStat] = []
+    stats: list[_WordStat] = []
     for line in song.lines:
         if line.index not in eligible_lines:
             continue
