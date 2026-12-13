@@ -85,8 +85,12 @@ export function scoreLine(line: LyricLine, samples: PitchSample[], keyShift: Sem
     s.t <= first.start + 0.35;
 
   const isVoiced = s.hz !== null;
+
+  // 必須確認前一筆取樣無音高，而且位於句首之後
   const previousIsUnvoiced =
-    i === 0 || samples[i - 1].hz === null;
+    i > 0 &&
+    samples[i - 1].hz === null &&
+    samples[i - 1].t >= first.start - 0.35;
 
   return inWindow && isVoiced && previousIsUnvoiced;
 });
