@@ -97,9 +97,6 @@ export function scoreLine(line: LyricLine, samples: PitchSample[], keyShift: Sem
 
 const onset = onsetIndex >= 0 ? samples[onsetIndex] : null;
 const timingOffset = onset ? onset.t - first.start : null;
-console.log("first.start:", first.start);
-console.log("onset:", onset);
-console.log("onsetIndex:", onsetIndex);
   
   const timing: Timing =
     timingOffset === null ? "onTime" : timingOffset < -TIMING_TOLERANCE ? "early" : timingOffset > TIMING_TOLERANCE ? "late" : "onTime";
