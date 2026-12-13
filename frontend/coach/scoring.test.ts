@@ -85,6 +85,9 @@ describe("scoreLine", () => {
 
   const result = scoreLine(nextLine, samples, 0, "training");
 
+  console.log("timing:", result.timing);
+  console.log("timingOffset:", result.timingOffset);
+    
   expect(result.timing).toBe("onTime");
   expect(result.timingOffset).toBeCloseTo(0);
 });
