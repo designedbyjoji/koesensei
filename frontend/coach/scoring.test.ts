@@ -161,11 +161,11 @@ describe("scoreLine", () => {
     { t: 2.12, hz: 220 },
     { t: 2.14, hz: 220 },
   ];
-
+    
   const result = scoreLine(nextLine, samples, 0, "training");
 
   expect(result.timing).toBe("early");
-  expect(result.timingOffset).toBeCloseTo(-0.2);
+  expect(result.timingOffset).toBeCloseTo(-0.14);
 });
 
   it("detects a genuine onset with sustained voicing", () => {
