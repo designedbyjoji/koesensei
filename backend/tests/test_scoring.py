@@ -37,6 +37,27 @@ def test_clean_singing_scores_high(song, session, clean_curve):
     assert result.user_pitch.start_time == pytest.approx(-session.latency_offset)
 
 
+def test_small_pitch_deviation_is_not_reported_as_issue(song, session):
+    detune = lambda t: 30.0
+    curve = yin(
+        synth_singing(
+            song,
+            session.key_shift,
+            session.latency_offset,
+            SR,
+            detune,
+        ),
+        SR,
+    )
+    result = analyze(song, session, curve)
+
+    assert result.total_score >= 90
+    assert not [
+        issue for issue in result.issues
+        if issue.kind in ("flat", "sharp")
+    ]
+
+
 def test_detuned_word_is_top_issue(song, session):
     word = song.lines[4].words[2]
     assert word.text == "聽"
