@@ -172,7 +172,7 @@ def _line_onsets(
     eligible_lines: set[int],
 ) -> dict[int, float]:
     
-        out: dict[int, float] = {}
+    out: dict[int, float] = {}
     prev_end = -1e9
     for line in sorted(song.lines, key=lambda l: l.start):
         if line.end <= session.range.start + 1e-6:
