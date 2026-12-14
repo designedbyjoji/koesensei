@@ -16,6 +16,7 @@ import { formatKey, type PitchSample } from "@/frontend/shared/music";
 import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, Card, CardTitle, ErrorNote, LinkButton, PageFallback, PageHeader, Segmented, Toggle, cx } from "@/frontend/shared/ui";
 import { useStemPlayer } from "@/frontend/singing/AudioPlayer";
+import { useEchoCancelEnabled } from "@/frontend/singing/audioEngine";
 import { Countdown } from "@/frontend/singing/Countdown";
 import { PitchRoll } from "@/frontend/singing/PitchRoll";
 import { useMicrophone } from "@/frontend/singing/useMicrophone";
@@ -77,9 +78,11 @@ function Drill({ song, initialSection, initialKey, mode }: { song: SongData; ini
   const before = last?.sectionScores.find((s) => s.sectionId === sectionId)?.score ?? null;
   const countsForLadder = sectionId === ladderSectionId(song);
 
-  const player = useStemPlayer(stemUrl(song, key, "instrumental"), stemUrl(song, key, "vocals"));
+  // 跟畫面 5 一樣經過共用 AudioContext 播放並消除喇叭回音：用喇叭時殘留伴奏較少，延遲也和畫面 5 一致（同一個校正值兩邊都準）
+  const player = useStemPlayer(stemUrl(song, key, "instrumental"), stemUrl(song, key, "vocals"), { echoReference: true });
   const mic = useMicrophone(profile.settings.micDeviceId);
-  const pitch = usePitch(mic.stream);
+  const echoCancel = useEchoCancelEnabled();
+  const pitch = usePitch(mic.stream, { echoCancel });
   const samples = useRef<PitchSample[]>([]);
   const getUserTrack = useCallback(() => samples.current, []);
   const getTime = useCallback(() => player.currentTime, [player]);
