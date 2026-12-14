@@ -11,7 +11,7 @@ import { Button } from "@/frontend/shared/ui";
 import { useStemPlayer } from "@/frontend/singing/AudioPlayer";
 import { PitchRoll } from "@/frontend/singing/PitchRoll";
 import { stemUrl } from "@/frontend/song/api";
-import { playableRecordingUrl } from "./api";
+import { useRecordingUrl } from "./api";
 
 export function ComparePlayback({
   song,
@@ -25,7 +25,7 @@ export function ComparePlayback({
   latencyOffset: number;
 }) {
   const refPlayer = useStemPlayer(stemUrl(song, analysis.keyShift, "vocals"));
-  const recUrl = playableRecordingUrl(analysis);
+  const { url: recUrl, loading: recLoading } = useRecordingUrl(analysis);
   const userAudio = useRef<HTMLAudioElement | null>(null);
   const [phase, setPhase] = useState<"idle" | "reference" | "user">("idle");
   const phaseRef = useRef(phase);
@@ -94,7 +94,7 @@ export function ComparePlayback({
           </Button>
         )}
         <span>{phase === "reference" ? "正在播：原曲" : phase === "user" ? "正在播：你唱的" : "先播原曲，再播你唱的"}</span>
-        {!recUrl && <span className="text-ink-3">（找不到這次的錄音，只能播原曲；mock 模式重新整理後錄音會遺失）</span>}
+        {!recUrl && !recLoading && <span className="text-ink-3">（找不到這次的錄音，只能播原曲。設定頁關掉「保留我的錄音」時不會保存）</span>}
       </div>
       <PitchRoll
         lines={song.lines}
