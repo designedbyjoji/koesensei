@@ -16,7 +16,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `SingPage.tsx` | 畫面 5：段落進度列、提醒筆記卡、逐字歌詞高亮、逐句回饋、暫停、從頭再唱、導唱、伴奏音量、結束並分析 |
-| `AudioPlayer.ts` | `useStemPlayer`：伴奏＋導唱同步播放、變速不變調、區間、循環；`{ echoReference: true }` 時改經共用 AudioContext 播放（給回音消除當參考訊號） |
+| `AudioPlayer.ts` | `useStemPlayer`：伴奏＋導唱同步播放、變速不變調、區間、循環；`{ echoReference: true }` 時改經共用 AudioContext 播放（給回音消除當參考訊號）；音檔載入失敗時 `player.error` 有說明文字，元件用 `useStemPlayerError(player)` 取得（畫面 5 會顯示並停用「開始演唱」） |
 | `audioEngine.ts`、`aecCore.ts` | 回音消除（喇叭外放時把麥克風收到的伴奏即時減掉）：共用 AudioContext＋AudioWorklet 自適應濾波（FDAF，128 樣本區塊、200 ms 濾波器）；開關存 localStorage `koe:echoCancel`（預設開）。只有 SingPage、/dev 開；開著時伴奏改成單聲道播放（筆電左右喇叭兩條回音路徑學不完，實測真實歌曲消除量 6 → 10 dB）；錄音（Recorder）仍是原始麥克風。濾波器剛開始學的前 3 秒（第一次播放或發散重設後；暫停再繼續不算）門檻至少 = 原始麥克風音量 × 0.5，擋掉前奏殘留伴奏的誤判（`usePitch.ts` 的 `echoGate`） |
 | `Recorder.ts`、`recordAlign.ts`、`micCapture.ts`、`wav.ts` | 錄音（AudioWorklet，每個樣本有時間戳）→ 對齊到歌曲時間軸（暫停剪掉、變速對齊）→ WAV mono 16 kHz |
 | `useMicrophone.ts`、`usePitch.ts`、`yin.ts`、`pitchTracker.ts` | 麥克風（已關回音消除與自動增益）、即時 YIN 音高（`read().lag` = 偵測延遲；退讓門檻 0.35，寧可多抓不漏抓）；`pitchTracker` 去掉一兩幀跳很遠的尖刺（先在附近 ±3 半音重新判斷，找不到才丟掉，連續 3 幀一致算真的跳音） |

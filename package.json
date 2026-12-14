@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/gen-mock.mjs",
+    "prebuild": "node scripts/gen-mock.mjs",
     "dev": "next dev",
     "dev:all": "bash scripts/dev.sh",
     "build": "next build",
