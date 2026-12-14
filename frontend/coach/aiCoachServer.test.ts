@@ -188,6 +188,33 @@ describe("POST /api/ai/coach — Gemini／Groq", () => {
   });
 });
 
+describe("deployed site (production build)", () => {
+  beforeEach(() => vi.stubEnv("NODE_ENV", "production"));
+
+  it("ignores the server's environment keys", async () => {
+    vi.stubEnv("GEMINI_API_KEYS", "g1");
+    vi.stubEnv("GROQ_API_KEY", "groq-server");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-server");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "token-server");
+    expect(serverKeys("gemini")).toEqual([]);
+    for (const model of ["auto", "gemini-3.1-flash-lite", "claude-opus-5-5"] as const) {
+      const res = await post(body({ model }));
+      expect(res.status).toBe(503);
+      expect((await res.json()).error).toBe("no_key");
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the key the user brings", async () => {
+    vi.stubEnv("GEMINI_API_KEYS", "g-server");
+    fetchMock.mockResolvedValue(compatOk("先練副歌。", "gemini-3.1-flash-lite"));
+    const res = await post(body({ model: "auto", apiKeys: { gemini: "g-user" } }));
+    expect((await res.json()).provider).toBe("gemini");
+    expect(authHeader(0)).toBe("Bearer g-user");
+  });
+});
+
 describe("serverKeys", () => {
   it("merges the single and the comma-separated variables, without blanks or duplicates", () => {
     vi.stubEnv("GEMINI_API_KEY", "a");

@@ -38,14 +38,14 @@ export function AiSettingsForm() {
       <div className="flex flex-col gap-2">
         <span className="flex items-center gap-1 text-xs text-ink-3">
           <KeyRound className="h-3 w-3" />
-          自己的 API key（選填）
+          你的 API key（要用 AI 至少填一個）
         </span>
         {PROVIDER_IDS.map((p) => (
           <KeyField key={p} provider={p} />
         ))}
       </div>
       <p className="text-xs leading-relaxed text-ink-3">
-        沒填就用網站提供的 key；網站也沒有時改用內建建議。key 只存在這台裝置的瀏覽器，提問時經過本站伺服器轉給該供應商，伺服器不會保存。
+        網站不提供 API key，沒填時改用內建建議。Gemini、Groq 可以免費申請，不用信用卡。key 只存在這台裝置的瀏覽器，提問時經過本站伺服器轉給該供應商，伺服器不會保存。
         免費額度的供應商可能會用對話內容改進他們的產品，不要輸入私人資料。
       </p>
     </div>
@@ -67,7 +67,17 @@ function KeyField({ provider }: { provider: AiProvider }) {
     >
       <label htmlFor={id} className="w-24 shrink-0 text-xs text-ink-2">
         {info.label}
-        <span className="block text-[11px] text-ink-3">{info.free ? "免費" : "付費"}</span>
+        <span className="block text-[11px] text-ink-3">
+          {info.free ? "免費" : "付費"}
+          {info.keyUrl && (
+            <>
+              ・
+              <a href={info.keyUrl} target="_blank" rel="noreferrer" className="text-user hover:underline">
+                申請
+              </a>
+            </>
+          )}
+        </span>
       </label>
       <input
         id={id}

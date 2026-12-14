@@ -7,7 +7,7 @@ import { type AiModelChoice, type AiProvider, DEFAULT_AI_MODEL, PROVIDER_IDS, is
 
 export interface AiSettings {
   model: AiModelChoice;
-  /** 使用者自己的 key，依供應商；沒填 = 用網站（伺服器）的 key */
+  /** 使用者自己的 key，依供應商。部署的網站不提供 key，沒填就不能用 AI（本機開發時會用 .env.local 的 key） */
   apiKeys: Partial<Record<AiProvider, string>>;
 }
 
