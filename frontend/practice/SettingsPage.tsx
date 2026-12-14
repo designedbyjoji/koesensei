@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * 畫面 9｜設定（負責人：D）：嚴格度、麥克風選擇、延遲補償、隱私。
+ * 畫面 9｜設定（負責人：D）：嚴格度、麥克風選擇、延遲補償、AI 教練、隱私。
  */
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { browser } from "react-dom";
 import { noteName } from "@/frontend/shared/music";
+import { AiSettingsForm } from "@/frontend/coach/AiSettingsForm";
 import { Button, Card, CardTitle, PageHeader, Placeholder, Segmented, Toggle } from "@/frontend/shared/ui";
 import { DeviceCheck } from "@/frontend/singing/DeviceCheck";
 import { LatencyCalibration } from "@/frontend/singing/LatencyCalibration";
@@ -90,6 +91,11 @@ export default function SettingsPage() {
         </Card>
 
         <DeviceCheck deviceId={s.micDeviceId} headphones={s.headphones} onHeadphonesChange={(v) => updateProfile({ settings: { headphones: v } })} />
+
+        <Card>
+          <CardTitle>AI 教練</CardTitle>
+          <AiSettingsForm />
+        </Card>
 
         <Card className="flex flex-col gap-4">
           <CardTitle>隱私</CardTitle>
