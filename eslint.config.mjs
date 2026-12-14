@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Python 虛擬環境：裝了 requirements-ml.txt 後裡面會有第三方 JS 檔
+    "backend/.venv/**",
   ]),
 ]);
 

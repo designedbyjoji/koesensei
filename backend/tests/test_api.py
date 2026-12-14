@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import time
 
@@ -81,6 +82,10 @@ def test_cancel_while_processing(client, monkeypatch):
     assert not storage.song_dir(song_id).exists()
 
 
+@pytest.mark.skipif(
+    importlib.util.find_spec("demucs") is not None,
+    reason="已安裝 ML 套件時 real 模式會真的跑 Demucs，這個測試只適用於沒裝的環境",
+)
 def test_real_mode_fails_clearly_without_ml_deps(client, monkeypatch):
     monkeypatch.setenv("KOE_PIPELINE", "real")
     r = client.post("/api/songs", files={"file": ("x.wav", _tiny_wav(), "audio/wav")}, data={"copyrightConfirmed": "true"})
