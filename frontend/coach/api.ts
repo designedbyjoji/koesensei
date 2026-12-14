@@ -13,10 +13,12 @@ import type {
 } from "@/contracts";
 import { apiFetch, jsonBody, newId, sleep } from "@/frontend/shared/api-client";
 import { USE_MOCK } from "@/frontend/shared/config";
-import { mockAnalysis, mockKeyRecommendation } from "@/frontend/shared/mocks";
+import { mockAnalysis } from "@/frontend/shared/mocks";
 import type { PitchSample } from "@/frontend/shared/music";
 import { AI_COACH_PATH, type AiCoachErrorCode, type AiCoachStreamEvent, type AiProvider, type AiCoachRequest, coachAnalysis, coachSong, recentMessages } from "./aiCoach";
 import { getAiSettings } from "./aiSettings";
+import { songApi } from "@/frontend/song/api";
+import { recommendKey } from "./keyRecommend";
 import { quickAnalysis, voicedRatio } from "./quickAnalysis";
 
 export interface AnalyzeInput {
@@ -65,8 +67,9 @@ const mock = {
       createdAt: new Date().toISOString(),
     };
   },
+  /** 跟後端同一套規則（keyRecommend.ts），用使用者真正的音域與這首歌的譜面計算 */
   async keyRecommendation(req: KeyRecommendationRequest): Promise<KeyRecommendation> {
-    return { ...mockKeyRecommendation, songId: req.songId };
+    return recommendKey(await songApi.getSong(req.songId), req);
   },
   async chat({ analysis, messages }: ChatRequest): Promise<ChatReply> {
     await sleep(600);
