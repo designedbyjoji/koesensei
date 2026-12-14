@@ -9,7 +9,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
 import type { JobState, SongSummary } from "@/contracts";
 import { formatTime } from "@/frontend/shared/music";
-import { Badge, Card, CardTitle, LinkButton, PageHeader, Placeholder, type Tone } from "@/frontend/shared/ui";
+import { Badge, Card, CardTitle, LinkButton, PageHeader, type Tone } from "@/frontend/shared/ui";
 import { songApi } from "@/frontend/song/api";
 import { latestAnalysisFor, useAnalyses, useProfile } from "./store";
 
@@ -139,9 +139,6 @@ export default function HomePage() {
           ) : (
             <div className="text-sm text-ink-3">唱完一首歌後，這裡會推薦今天要練的段落。</div>
           )}
-          <div className="mt-4">
-            <Placeholder owner="D/T">今日練習的選法待決（目前 = 最近一次分析的推薦段落）</Placeholder>
-          </div>
         </Card>
       </div>
     </div>
