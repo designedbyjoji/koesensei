@@ -23,6 +23,7 @@
 - 畫面 6 的所有按鈕都能用：總分與比上次、命中率、進拍、分段達標狀態、重點（含信心值）、練這段、對比播放、我其實唱對了、問 AI、建議問題、再唱一次。
 - 後端：延遲補償、八度容錯、逐字偏差、長音穩定度、進拍、分段分數、重點排序、key 推薦；問 AI 有憑證呼叫 Claude，否則用模板。
 - 問 AI 教練在 Vercel 上也能真的呼叫 LLM：`app/api/ai/coach/route.ts` → `frontend/coach/aiCoachServer.ts`（不經過 FastAPI）。供應商有 Gemini、Groq（免費額度）和 Claude（付費）；預設「自動」：有 Claude 的 key 用 Claude，否則用 Gemini 3.1 Flash-Lite，再來 Groq。使用者可在聊天面板或設定頁選模型、填自己的 key；沒填就用伺服器的 `GEMINI_API_KEY`（或逗號分隔的 `GEMINI_API_KEYS`）、`GROQ_API_KEY`、`ANTHROPIC_API_KEY`；都沒有或呼叫失敗時改用模板，並說明原因。報告頁上方的「AI 總結」也走同一個 route，每份報告只問一次（存在 localStorage）。prompt 一樣讀 `prompts/`，另外會把評分規則（容許音分、達標分數）放進分析資料，避免模型自己編數字。
+- key 推薦在 mock 模式（Vercel）也是真的算：`frontend/coach/keyRecommend.ts` 是 `backend/coach/key_recommend.py` 的前端版，依使用者音域、譜面和上次偏差計算；兩邊規則要同步（`keyRecommend.test.ts` 與後端測試用同樣的案例）。
 - 評分規則前後端相同：`TOLERANCE_CENTS` 特訓 50／娛樂 100，`PASS_THRESHOLD`，`passState()`。
 
 ## 待辦（依優先順序）
