@@ -26,20 +26,16 @@ export function encodeWavMono(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([buf], { type: "audio/wav" });
 }
 
-/** 任意瀏覽器錄音（webm/ogg/mp4）→ WAV mono 16 kHz */
-export async function toMonoWav(blob: Blob, targetRate = TARGET_SAMPLE_RATE): Promise<Blob> {
-  const ctx = new AudioContext();
-  try {
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-    const frames = Math.ceil(decoded.duration * targetRate);
-    const offline = new OfflineAudioContext(1, Math.max(1, frames), targetRate);
-    const src = offline.createBufferSource();
-    src.buffer = decoded;
-    src.connect(offline.destination); // 多聲道會自動 downmix 成 mono
-    src.start();
-    const rendered = await offline.startRendering();
-    return encodeWavMono(rendered.getChannelData(0), targetRate);
-  } finally {
-    void ctx.close();
-  }
+/** 重新取樣（單聲道），用瀏覽器內建的重取樣器（有抗混疊） */
+export async function resampleMono(samples: Float32Array, fromRate: number, toRate: number): Promise<Float32Array> {
+  if (fromRate === toRate || samples.length === 0) return samples;
+  const frames = Math.max(1, Math.ceil((samples.length * toRate) / fromRate));
+  const offline = new OfflineAudioContext(1, frames, toRate);
+  const buffer = offline.createBuffer(1, samples.length, fromRate);
+  buffer.copyToChannel(Float32Array.from(samples), 0);
+  const src = offline.createBufferSource();
+  src.buffer = buffer;
+  src.connect(offline.destination);
+  src.start();
+  return (await offline.startRendering()).getChannelData(0);
 }

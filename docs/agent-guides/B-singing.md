@@ -17,19 +17,22 @@
 |---|---|
 | `SingPage.tsx` | 畫面 5：段落進度列、提醒筆記卡、逐字歌詞高亮、逐句回饋、暫停、從頭再唱、導唱、伴奏音量、結束並分析 |
 | `AudioPlayer.ts` | `useStemPlayer`：伴奏＋導唱同步播放、變速不變調、區間、循環 |
-| `Recorder.ts`、`wav.ts` | 錄音 → WAV mono 16 kHz |
-| `useMicrophone.ts`、`usePitch.ts`、`yin.ts` | 麥克風（已關回音消除與自動增益）、即時 YIN 音高 |
+| `Recorder.ts`、`recordAlign.ts`、`micCapture.ts`、`wav.ts` | 錄音（AudioWorklet，每個樣本有時間戳）→ 對齊到歌曲時間軸（暫停剪掉、變速對齊）→ WAV mono 16 kHz |
+| `useMicrophone.ts`、`usePitch.ts`、`yin.ts` | 麥克風（已關回音消除與自動增益）、即時 YIN 音高（`read().lag` = 偵測延遲） |
 | `PitchRoll.tsx` | canvas 音高捲軸（畫面 5、6、7 共用），自己跑 rAF |
-| `DeviceCheck.tsx`、`Countdown.tsx` | 裝置檢查（試錄 3 秒）、3 秒倒數 |
+| `DeviceCheck.tsx`、`Countdown.tsx` | 裝置檢查（試錄 3 秒、伴奏回音偵測）、3 秒倒數 |
+| `LatencyCalibration.tsx`、`latency.ts`、`clickTest.ts` | 延遲校正（喇叭自動量／戴耳機拍手），掛在設定頁 |
+| `fakeMic.ts`、`DevPage.tsx`（`/dev`） | 模擬麥克風（不用唱也能測 UI）與元件測試台 |
 
 ## 現在做到哪裡
-畫面 5 的所有按鈕都能用，共用元件都已經被 C（畫面 6）和 D（畫面 1、4、7、9）使用中。
+- 畫面 5 的所有按鈕都能用，共用元件都已經被 C（畫面 6）和 D（畫面 1、4、7、9）使用中。
+- 延遲校正（設定頁）、伴奏回音偵測（裝置檢查）、錄音對齊歌曲時間軸、音高偵測延遲補償都已完成。
+- 用模擬麥克風對真實後端測過：唱準的模擬歌手 100 分、進拍 onTime（+0.02～0.04 秒），中途暫停 3 秒也對得上。
 
 ## 待辦（依優先順序）
-1. **延遲校正流程**：設定頁有 `<Placeholder owner="B">`（`frontend/practice/SettingsPage.tsx`）。做法建議：播一段固定節拍的伴奏，請使用者跟著拍手或唱「嗒」，偵測 onset 和節拍的平均差，存進 `UserProfile.settings.latencyOffset`（用 D 的 `updateProfile`）。元件寫在你的目錄，例如 `frontend/singing/LatencyCalibration.tsx`，再請 D 掛到設定頁。
-2. **伴奏回音偵測**：`DeviceCheck.tsx` 裡的 `TODO(B)`。沒戴耳機時伴奏會被錄進去，試錄時播一小段伴奏，看錄到的訊號和伴奏的相關性。
-3. **效能**：唱完一首 4 分鐘的歌不卡頓、不掉音；`PitchRoll` 和音高樣本陣列在長歌時不能越來越慢。
-4. 在 Demo 要用的電腦和瀏覽器上實測：伴奏和藍線之間的時間差目標低於 50 毫秒。
+1. 在 Demo 要用的電腦和瀏覽器上實測：延遲校正（喇叭模式）連測幾次結果要穩定（±10 ms 內）；伴奏和藍線之間的時間差目標低於 50 毫秒。
+2. 拿 4 分鐘的真實歌曲（A 的 pipeline 或 T 標註的 demo 歌）唱完整首，確認不卡頓、不掉音、錄音長度正確。
+3. 發現 bug 時，先用 `/dev` 的模擬麥克風重現，再修。
 
 ## 別人依賴你的東西（不能隨便改）
 - `AGENTS.md` §7 列出的每個 hook／元件的參數與回傳值。C 和 D 都在用；要改簽名先告訴我，改完要同步更新 `AGENTS.md` §7。

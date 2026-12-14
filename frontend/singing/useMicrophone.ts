@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createFakeMicStream, getFakeMicSettings, useFakeMicSettings } from "./fakeMic";
 
 export type MicStatus = "idle" | "requesting" | "ready" | "denied" | "unavailable";
 
@@ -12,6 +13,7 @@ export function useMicrophone(deviceId: string | null, autoRequest = true) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<MicStatus>(autoRequest ? "requesting" : "idle");
   const streamRef = useRef<MediaStream | null>(null);
+  const fake = useFakeMicSettings().enabled; // 切換模擬麥克風時重新開啟
 
   const adopt = useCallback((s: MediaStream) => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -31,7 +33,8 @@ export function useMicrophone(deviceId: string | null, autoRequest = true) {
       setStatus(errorStatus(e));
       return null;
     }
-  }, [deviceId, adopt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fake 改變時也要換成新的 stream
+  }, [deviceId, adopt, fake]);
 
   useEffect(() => {
     if (!autoRequest) return;
@@ -43,7 +46,7 @@ export function useMicrophone(deviceId: string | null, autoRequest = true) {
     return () => {
       alive = false;
     };
-  }, [autoRequest, deviceId, adopt]);
+  }, [autoRequest, deviceId, adopt, fake]);
 
   useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
 
@@ -51,6 +54,7 @@ export function useMicrophone(deviceId: string | null, autoRequest = true) {
 }
 
 function openMicrophone(deviceId: string | null): Promise<MediaStream> {
+  if (getFakeMicSettings().enabled) return Promise.resolve(createFakeMicStream()); // 開發用，見 /dev
   if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error("unavailable"));
   return navigator.mediaDevices.getUserMedia({
     audio: {

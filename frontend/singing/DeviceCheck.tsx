@@ -1,13 +1,17 @@
 "use client";
 
 /**
- * DeviceCheck：麥克風是否連線、耳機偵測、試錄 3 秒並回放（畫面 4、9 共用）。
+ * DeviceCheck：麥克風是否連線、耳機偵測、試錄 3 秒並回放、伴奏回音偵測（畫面 4、9 共用）。
+ * 試錄時播放幾聲嗶，麥克風如果每一聲都在固定延遲後收到，就代表喇叭的聲音會被錄進去。
  * 瀏覽器不一定能偵測耳機，偵測不到時改由使用者自己勾選（onHeadphonesChange）。
  */
 import { Check, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, CardTitle } from "@/frontend/shared/ui";
+import { Button, Card, CardTitle, cx } from "@/frontend/shared/ui";
+import { type ClickTestResult, ClickTestError, startClickTest } from "./clickTest";
+import { buildClickTrack, detectEcho } from "./latency";
 import { useMicrophone } from "./useMicrophone";
+import { encodeWavMono } from "./wav";
 
 const HEADPHONE_RE = /headphone|headset|earphone|airpods|buds|耳機/i;
 
@@ -23,7 +27,10 @@ export function DeviceCheck({
   const mic = useMicrophone(deviceId, false);
   const [detectedHeadphones, setDetectedHeadphones] = useState<boolean | null>(null);
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  const [probe] = useState(() => buildClickTrack({ bpm: 120, countIn: 0, count: 5, lead: 0.3, tail: 0.5 }));
+  const cancelTest = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelTest.current?.(), []);
   const audioUrl = useRef<string | null>(null);
 
   useEffect(() => {
@@ -38,32 +45,34 @@ export function DeviceCheck({
     if (!stream) return;
     setTesting(true);
     setResult(null);
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const buf = new Float32Array(analyser.fftSize);
-    let peak = 0;
-    const meter = setInterval(() => {
-      analyser.getFloatTimeDomainData(buf);
-      peak = Math.max(peak, Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length));
-    }, 50);
-    const rec = new MediaRecorder(stream);
-    const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => chunks.push(e.data);
-    rec.start();
-    await new Promise((r) => setTimeout(r, 3000));
-    await new Promise<void>((r) => {
-      rec.onstop = () => r();
-      rec.stop();
-    });
-    clearInterval(meter);
-    void ctx.close();
-    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
-    audioUrl.current = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType }));
-    void new Audio(audioUrl.current).play();
+    let r: ClickTestResult | null = null;
+    try {
+      const test = await startClickTest(stream, probe, { volume: 0.7 });
+      cancelTest.current = test.cancel;
+      r = await test.done;
+    } catch (e) {
+      setResult({ tone: "warn", text: e instanceof ClickTestError ? e.message : "試錄失敗，請再試一次。" });
+    }
+    cancelTest.current = null;
     setTesting(false);
-    // TODO(B)：偵測伴奏回音（未戴耳機時伴奏被錄進去）
-    setResult(peak < 0.02 ? "聲音太小，靠近麥克風一點或調高輸入音量。" : "收音正常，正在回放。");
+    if (!r) return;
+
+    const { samples, sampleRate } = r.recording;
+    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
+    audioUrl.current = URL.createObjectURL(encodeWavMono(samples, sampleRate));
+    void new Audio(audioUrl.current).play();
+
+    const loud = peakRms(samples) >= 0.02;
+    const echo = detectEcho(r.onsets, r.clicks);
+    if (!loud) setResult({ tone: "warn", text: "聲音太小，靠近麥克風一點或調高輸入音量。" });
+    else if (echo)
+      setResult({
+        tone: "warn",
+        text: headphones
+          ? "你勾了「我有戴耳機」，但麥克風還是收得到嗶聲：耳機音量可能太大，或耳機沒戴好。"
+          : "麥克風收得到喇叭的聲音，唱歌時伴奏會被錄進去、影響評分，建議戴耳機。",
+      });
+    else setResult({ tone: "ok", text: "收音正常，沒有收到喇叭的聲音，正在回放。" });
   }
 
   const micOk = mic.status === "ready";
@@ -114,7 +123,19 @@ export function DeviceCheck({
           <span className="text-xs text-ink-3">{hp ? "戴耳機可避免伴奏被錄進去" : "建議戴耳機，避免伴奏被錄進去"}</span>
         </li>
       </ul>
-      {result && <div className="mt-3 text-xs text-ink-2">{result}</div>}
+      <p className="mt-3 text-xs text-ink-3">試錄時會聽到幾聲「嗶」，請同時說幾句話；用來檢查音量，以及喇叭的聲音會不會被錄進去。</p>
+      {result && <div className={cx("mt-2 text-sm", result.tone === "ok" ? "text-hit" : "text-warn")}>{result.text}</div>}
     </Card>
   );
+}
+
+/** 錄音裡最大聲的一段（約 40 ms 視窗）的 RMS */
+function peakRms(samples: Float32Array, win = 2048): number {
+  let peak = 0;
+  for (let i = 0; i + win <= samples.length; i += win) {
+    let sum = 0;
+    for (let j = i; j < i + win; j++) sum += samples[j] * samples[j];
+    peak = Math.max(peak, Math.sqrt(sum / win));
+  }
+  return peak;
 }

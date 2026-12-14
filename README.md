@@ -13,6 +13,8 @@ npm install
 npm run dev          # http://localhost:3000，mock 模式，不需要後端
 ```
 
+不用真的唱也能測 UI：開 <http://localhost:3000/dev>，打開「模擬麥克風」，再從「快速前往」進入各畫面。
+
 第一次啟動會自動產生 demo 音檔（`public/mock_audio/`，原創的合成旋律，不進 git）。
 瀏覽器第一次開啟時會載入 demo 紀錄（分析報告、筆記、key 階梯），設定頁可以「清除所有紀錄」回到首次使用狀態。
 
