@@ -1,10 +1,12 @@
 /**
  * A｜原曲解構：前端 API。USE_MOCK 時用本地模擬（解構進度依「開始時間」推算，所以離開頁面也會繼續）。
+ * mock 模式也會列出 public/songs/ 裡事先解構好的 Demo 歌（見 catalog.ts）。
  */
 import type { JobStep, JobStepName, KeyedStems, Section, Semitones, SongData, SongJob, SongSummary } from "@/contracts";
 import { apiFetch, newId } from "@/frontend/shared/api-client";
 import { USE_MOCK } from "@/frontend/shared/config";
 import { mockSong } from "@/frontend/shared/mocks";
+import { getCatalogSong, isCatalogSong, listCatalog } from "./catalog";
 
 export const ACCEPTED_EXTENSIONS = [".mp3", ".wav", ".m4a"];
 
@@ -112,10 +114,15 @@ const mock = {
       jobState: mockJob(u).state,
       createdAt: new Date(u.startedAt).toISOString(),
     }));
-    return [...uploads.reverse(), demo];
+    const catalog = await listCatalog();
+    return [...uploads.reverse(), ...catalog, demo];
   },
   async getSong(id: string): Promise<SongData> {
     if (id === mockSong.id) return mockSongData(id, mockSong.title, mockSong.createdAt);
+    if (await isCatalogSong(id)) {
+      const song = await getCatalogSong(id);
+      return { ...song, sections: loadSectionOverrides()[id] ?? song.sections };
+    }
     const u = loadUploads().find((x) => x.id === id);
     if (!u) throw new Error(`找不到歌曲 ${id}`);
     if (mockJob(u).state !== "done") throw new Error("歌曲還在解構中");
@@ -124,7 +131,7 @@ const mock = {
   async getJob(id: string): Promise<SongJob> {
     const u = loadUploads().find((x) => x.id === id);
     if (!u) {
-      if (id === mockSong.id) return mockJob({ id, title: "", startedAt: 0 });
+      if (id === mockSong.id || (await isCatalogSong(id))) return mockJob({ id, title: "", startedAt: 0 });
       throw new Error(`找不到解構工作 ${id}`);
     }
     return mockJob(u);
