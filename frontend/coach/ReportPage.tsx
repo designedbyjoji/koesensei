@@ -10,7 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { use, useState } from "react";
 import { browser } from "react-dom";
 import type { AnalysisResult, Confidence, SongData, Timing } from "@/contracts";
-import { updateAnalysis, useAnalyses, usePracticeMap, useProfile } from "@/frontend/practice/store";
+import { useAnalyses, usePracticeMap, useProfile } from "@/frontend/practice/store";
 import { formatKey } from "@/frontend/shared/music";
 import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, Card, ErrorNote, LinkButton, PageFallback, PageHeader, PASS_BG, PASS_LABEL, PASS_TONE, Stat, cx } from "@/frontend/shared/ui";
@@ -44,6 +44,10 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
   const profile = useProfile();
   const record = usePracticeMap()[song.id];
   const [comparing, setComparing] = useState<string | null>(null);
+  const [confirmingIssueId, setConfirmingIssueId] = useState<string | null>(null);
+  const [submittedIssueIds, setSubmittedIssueIds] = useState<string[]>([]);
+  const [submittingIssueId, setSubmittingIssueId] = useState<string | null>(null);
+  const [feedbackErrorIssueId, setFeedbackErrorIssueId] = useState<string | null>(null);
 
   const history = [...(record?.history ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   const idx = history.findIndex((h) => h.analysisId === analysis.id);
@@ -55,13 +59,40 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
     `/drill?song=${song.id}&section=${sectionId}&key=${analysis.keyShift}&mode=${analysis.mode}`;
   const rec = analysis.recommendedSectionId;
 
-  function dismiss(issueId: string) {
-    updateAnalysis(analysis.id, {
-      issues: analysis.issues.map((i) => (i.id === issueId ? { ...i, dismissed: true } : i)),
-    });
-    void coachApi.feedback({ type: "issueDismissed", analysisId: analysis.id, issueId });
+  function openIssueConfirmation(issueId: string) {
+    setConfirmingIssueId(issueId);
+    setComparing(issueId);
+    setFeedbackErrorIssueId(null);
   }
-
+  
+  function cancelIssueConfirmation() {
+    setConfirmingIssueId(null);
+    setComparing(null);
+    setFeedbackErrorIssueId(null);
+  }
+  
+  async function submitIssueFeedback(issueId: string) {
+    setSubmittingIssueId(issueId);
+    setFeedbackErrorIssueId(null);
+  
+    try {
+      await coachApi.feedback({
+        type: "issueDismissed",
+        analysisId: analysis.id,
+        issueId,
+      });
+  
+      setSubmittedIssueIds((prev) =>
+        prev.includes(issueId) ? prev : [...prev, issueId],
+      );
+      setConfirmingIssueId(null);
+    } catch {
+      setFeedbackErrorIssueId(issueId);
+    } finally {
+      setSubmittingIssueId(null);
+    }
+  }
+  
   return (
     <div className="grid max-w-7xl grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
       <div className="min-w-0">
@@ -126,13 +157,63 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
                   對比播放
                 </Button>
               </div>
-              {!issue.dismissed && (
-                <button type="button" onClick={() => dismiss(issue.id)} className="ml-8 mt-2 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
-                  我其實唱對了
+              {!issue.dismissed && !submittedIssueIds.includes(issue.id) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    confirmingIssueId === issue.id
+                      ? cancelIssueConfirmation()
+                      : openIssueConfirmation(issue.id)
+                  }
+                  className="ml-8 mt-2 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink"
+                >
+                  {confirmingIssueId === issue.id ? "收起確認" : "我其實唱對了"}
                 </button>
               )}
+              
               {comparing === issue.id && (
-                <ComparePlayback song={song} analysis={analysis} range={issue.compareRange} latencyOffset={profile.settings.latencyOffset} />
+                <ComparePlayback
+                  song={song}
+                  analysis={analysis}
+                  range={issue.compareRange}
+                  latencyOffset={profile.settings.latencyOffset}
+                />
+              )}
+              
+              {confirmingIssueId === issue.id && (
+                <div className="ml-8 mt-3 rounded-lg border border-line bg-bg/40 p-4">
+                  <div className="text-sm font-medium">再次確認這段演唱</div>
+                  <p className="mt-1 text-xs text-ink-2">
+                    請先聽原音與自己的錄音，再確認是否要回報。提交後不會立即修改本次評分或分析結果。
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button
+                      className="px-3 py-1 text-xs"
+                      onClick={() => void submitIssueFeedback(issue.id)}
+                      disabled={submittingIssueId === issue.id}
+                    >
+                      {submittingIssueId === issue.id ? "提交中…" : "確認回報"}
+                    </Button>
+                    <Button
+                      className="px-3 py-1 text-xs"
+                      onClick={cancelIssueConfirmation}
+                      disabled={submittingIssueId === issue.id}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                  {feedbackErrorIssueId === issue.id && (
+                    <p className="mt-2 text-xs text-fail">
+                      回報未能送出，請稍後再試。
+                    </p>
+                  )}
+                </div>
+              )}
+              
+              {submittedIssueIds.includes(issue.id) && (
+                <p className="ml-8 mt-2 text-xs text-hit">
+                  已收到回報。本次分析結果暫時不變。
+                </p>
               )}
             </div>
           ))}
