@@ -4,7 +4,7 @@
  * 畫面 5｜完整演唱（負責人：B）
  * 日 K 式採點畫面：灰框是原曲的音、藍色是你唱的音、唱準的音條變綠。唱歌時隱藏左側選單（見 app/(focus)）。
  */
-import { Loader2, MessageSquareText, MicOff, Pause, Play, RotateCcw, StickyNote } from "lucide-react";
+import { AlertTriangle, Loader2, MessageSquareText, MicOff, Pause, Play, RotateCcw, StickyNote } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
@@ -18,7 +18,7 @@ import { formatKey, formatTime, type PitchSample } from "@/frontend/shared/music
 import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, ErrorNote, PageFallback, PASS_BG_SOFT, Toggle, cx } from "@/frontend/shared/ui";
 import { songApi, stemUrl } from "@/frontend/song/api";
-import { useStemPlayer } from "./AudioPlayer";
+import { useStemPlayer, useStemPlayerError } from "./AudioPlayer";
 import { useEchoCancelEnabled } from "./audioEngine";
 import { Countdown } from "./Countdown";
 import { FAKE_SINGERS, useFakeMicSettings } from "./fakeMic";
@@ -51,6 +51,7 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
 
   // 伴奏經過共用 AudioContext 播放，usePitch 才能把麥克風收到的伴奏減掉（audioEngine.ts）
   const player = useStemPlayer(stemUrl(song, keyShift, "instrumental"), stemUrl(song, keyShift, "vocals"), { echoReference: true });
+  const audioError = useStemPlayerError(player);
   const mic = useMicrophone(profile.settings.micDeviceId);
   const echoCancel = useEchoCancelEnabled();
   const pitch = usePitch(mic.stream, { echoCancel });
@@ -169,7 +170,15 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
     player.setVocalsVolume(guide ? 1 : 0);
     // 先開始錄音再播放，錄音才會涵蓋第一拍；錄音會自動對齊到歌曲時間（見 Recorder.ts）
     await recorder.start({ getSongTime: () => player.currentTime, songStart: range.start, rate: 1 });
-    await player.play();
+    try {
+      await player.play();
+    } catch {
+      // 音檔放不出來（例如 404）：撤銷這次錄音，回到準備畫面顯示 audioError
+      recorder.reset();
+      session.current = null;
+      setPhase("ready");
+      return;
+    }
     setPhase("singing");
   }
 
@@ -297,6 +306,13 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
         </div>
       )}
 
+      {audioError && (
+        <div className="mb-4 flex items-center gap-2 self-center rounded-lg border border-fail/30 bg-fail/10 px-3 py-2 text-xs text-fail">
+          <AlertTriangle className="h-4 w-4" />
+          {audioError}
+        </div>
+      )}
+
       {mic.status !== "ready" && mic.status !== "requesting" && (
         <div className="mb-4 flex items-center gap-2 self-center rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
           <MicOff className="h-4 w-4" />
@@ -350,10 +366,17 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-bg/85 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4 text-center">
             <div className="text-xl font-semibold">準備好了嗎？</div>
-            <div className="text-sm text-ink-3">按下開始後倒數 3 秒，伴奏會一起播放。</div>
+            {audioError ? (
+              <div className="flex max-w-sm items-center gap-2 text-sm text-fail">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                {audioError}
+              </div>
+            ) : (
+              <div className="text-sm text-ink-3">按下開始後倒數 3 秒，伴奏會一起播放。</div>
+            )}
             <div className="flex gap-2">
               <Button onClick={() => router.back()}>返回</Button>
-              <Button variant="primary" onClick={() => setPhase("countdown")}>
+              <Button variant="primary" disabled={!!audioError} onClick={() => setPhase("countdown")}>
                 開始演唱
               </Button>
             </div>

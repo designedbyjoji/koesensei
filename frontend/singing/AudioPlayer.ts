@@ -11,7 +11,7 @@
  * 只有 SingPage、/dev 開；不開時行為和以前完全一樣。
  * TODO(B)：若延遲或同步不夠準（目標 < 50 ms），改用 Web Audio AudioBufferSourceNode。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Seconds, TimeRange } from "@/contracts";
 import { getAudioEngine, resumeAudioEngine } from "./audioEngine";
 
@@ -36,6 +36,8 @@ export class StemPlayer {
   private range: TimeRange | null = null;
   private loop = false;
   private events: StemPlayerEvents = {};
+  private loadError: string | null = null;
+  private errorListeners = new Set<() => void>();
 
   constructor(instrumentalUrl: string, vocalsUrl?: string, options: StemPlayerOptions = {}) {
     this.inst = this.make(instrumentalUrl);
@@ -52,6 +54,8 @@ export class StemPlayer {
     }
     this.setVocalsVolume(0);
     this.inst.addEventListener("ended", () => this.handleEnd());
+    this.inst.addEventListener("error", () => this.fail("伴奏"));
+    this.voc?.addEventListener("error", () => this.fail("導唱"));
   }
 
   private make(url: string) {
@@ -59,6 +63,24 @@ export class StemPlayer {
     el.preload = "auto";
     el.preservesPitch = true;
     return el;
+  }
+
+  /** 音檔載入失敗（網址 404、格式不支援、網路斷線）時的說明；沒出錯 = null */
+  get error(): string | null {
+    return this.loadError;
+  }
+
+  /** 訂閱 error 的變化（給 useStemPlayerError 用）；回傳取消訂閱 */
+  subscribeError(cb: () => void) {
+    this.errorListeners.add(cb);
+    return () => this.errorListeners.delete(cb);
+  }
+
+  private fail(track: "伴奏" | "導唱") {
+    if (this.loadError) return;
+    this.loadError = `${track}音檔載入失敗，無法播放。請重新整理，或確認這首歌的音檔存在。`;
+    this.pause();
+    this.errorListeners.forEach((cb) => cb());
   }
 
   get currentTime(): Seconds {
@@ -80,7 +102,14 @@ export class StemPlayer {
     }
     if (this.voc) this.voc.currentTime = this.inst.currentTime;
     if (this.instGain) await resumeAudioEngine(); // 經過 AudioContext 時，context 沒在跑就聽不到
-    await Promise.all([this.inst.play(), this.voc?.play()]);
+    try {
+      await Promise.all([this.inst.play(), this.voc?.play()]);
+    } catch (e) {
+      // 音檔載入失敗時 play() 會 reject（NotSupportedError）；error 事件可能還沒到，先標記
+      if (this.inst.error) this.fail("伴奏");
+      else if (this.voc?.error) this.fail("導唱");
+      throw e;
+    }
     this.startWatch();
   }
 
@@ -170,4 +199,13 @@ export function useStemPlayer(instrumentalUrl: string, vocalsUrl?: string, optio
   const player = current.player;
   useEffect(() => () => player.pause(), [player]);
   return player;
+}
+
+/** 音檔載入失敗的說明（沒出錯 = null）；失敗時元件會重新 render */
+export function useStemPlayerError(player: StemPlayer): string | null {
+  return useSyncExternalStore(
+    (cb) => player.subscribeError(cb),
+    () => player.error,
+    () => null,
+  );
 }
