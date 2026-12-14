@@ -3,9 +3,10 @@
  * 只在伺服器執行（會讀 prompts/ 與呼叫 LLM），不要從 client component import。
  *
  * 供應商：Claude（Anthropic SDK，付費）、Gemini 與 Groq（免費額度，走它們的 OpenAI 相容 REST API）。
- * API key：優先用使用者在設定填的 key，沒有就用伺服器環境變數（ANTHROPIC_API_KEY／GEMINI_API_KEY／GROQ_API_KEY；
+ * API key：部署的網站（production build）一律用使用者在設定填的 key，伺服器不提供 key、也不讀 key 的環境變數。
+ * 只有本機開發（`npm run dev`）時，使用者沒填的供應商才會用環境變數（ANTHROPIC_API_KEY／GEMINI_API_KEY／GROQ_API_KEY；
  * 也可以用 GEMINI_API_KEYS 這種複數名稱放多個 key，以逗號分隔：依序使用，只有 key 無效時才換下一個，額度用完不會換）。
- * 都沒有時回傳 { error: "no_key" }，前端改用模板回覆。key 不會被記錄或回傳。
+ * 沒有 key 時回傳 { error: "no_key" }，前端改用模板回覆。key 不會被記錄或回傳。
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -69,8 +70,12 @@ interface Target {
   userKey: boolean;
 }
 
-/** 伺服器的 key：GEMINI_API_KEY 和 GEMINI_API_KEYS（逗號分隔）都讀 */
+/** 只有本機開發（next dev）才用環境變數的 key；部署後（next build／start）使用者要自己帶 key */
+export const serverKeysAllowed = () => process.env.NODE_ENV !== "production";
+
+/** 伺服器的 key：GEMINI_API_KEY 和 GEMINI_API_KEYS（逗號分隔）都讀；部署後一律是空的 */
 export function serverKeys(provider: AiProvider): string[] {
+  if (!serverKeysAllowed()) return [];
   const name = AI_PROVIDERS[provider].envKey;
   const all = [process.env[name], ...(process.env[`${name}S`] ?? "").split(",")]
     .map((k) => k?.trim())
@@ -87,12 +92,14 @@ export function resolveTarget(body: AiCoachRequest): Target | null {
   if (body.model !== "auto") {
     const provider = providerOf(body.model);
     const keys = keysFor(provider);
-    if (!keys.length && provider !== "anthropic") return null;
+    // Claude 在本機開發時可以沒有 key：SDK 會讀 `ant auth login` 的憑證；部署後不行
+    if (!keys.length && (provider !== "anthropic" || !serverKeysAllowed())) return null;
     return { provider, model: body.model, keys: keys.length ? keys : [undefined], userKey: !!user(provider) };
   }
   for (const provider of AUTO_ORDER) {
     const keys = keysFor(provider);
-    if (!keys.length && provider === "anthropic" && process.env.ANTHROPIC_AUTH_TOKEN) keys.push(process.env.ANTHROPIC_AUTH_TOKEN);
+    const token = process.env.ANTHROPIC_AUTH_TOKEN;
+    if (!keys.length && provider === "anthropic" && token && serverKeysAllowed()) keys.push(token);
     if (keys.length) return { provider, model: PROVIDER_DEFAULT_MODEL[provider], keys, userKey: !!user(provider) };
   }
   return null;

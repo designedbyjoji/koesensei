@@ -11,11 +11,11 @@ import { PASS_THRESHOLD, TOLERANCE_CENTS } from "./scoring";
 export const AI_COACH_PATH = "/api/ai/coach";
 
 /** 供應商：Gemini、Groq 有免費額度（不用信用卡）；Claude 要付費 */
-export const AI_PROVIDERS = {
-  gemini: { label: "Gemini", free: true, envKey: "GEMINI_API_KEY" },
-  groq: { label: "Groq", free: true, envKey: "GROQ_API_KEY" },
+export const AI_PROVIDERS: Record<"gemini" | "groq" | "anthropic", { label: string; free: boolean; envKey: string; keyUrl?: string }> = {
+  gemini: { label: "Gemini", free: true, envKey: "GEMINI_API_KEY", keyUrl: "https://aistudio.google.com/apikey" },
+  groq: { label: "Groq", free: true, envKey: "GROQ_API_KEY", keyUrl: "https://console.groq.com/keys" },
   anthropic: { label: "Claude", free: false, envKey: "ANTHROPIC_API_KEY" },
-} as const;
+};
 export type AiProvider = keyof typeof AI_PROVIDERS;
 export const PROVIDER_IDS = Object.keys(AI_PROVIDERS) as AiProvider[];
 /** 「自動」時依序找有 key 的供應商：有付費的 Claude 就用，否則用免費的 */
@@ -63,7 +63,7 @@ export interface AiCoachRequest {
   model: AiModelChoice;
   /** true = 串流回應（application/x-ndjson，一行一個 AiCoachStreamEvent）；否則回 AiCoachReply */
   stream?: boolean;
-  /** 使用者自己的 key（依供應商）；沒填的供應商用伺服器環境變數的 key */
+  /** 使用者自己的 key（依供應商）。部署的網站只用這裡的 key；本機開發時沒填的供應商才用環境變數 */
   apiKeys?: Partial<Record<AiProvider, string>>;
 }
 
@@ -84,7 +84,7 @@ export interface AiCoachError {
   message: string;
 }
 
-/** 擋掉過大的請求（伺服器的 key 是公開網站在付錢） */
+/** 擋掉過大的請求（不要一次用掉使用者太多額度） */
 export const LIMITS = { messages: 20, userChars: 1000, assistantChars: 4000 } as const;
 const DRILL_WORDS = ["練", "開始", "幫我"];
 
