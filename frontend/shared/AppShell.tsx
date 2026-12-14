@@ -7,7 +7,9 @@ import { Home, LineChart, Mic2, Settings, Upload } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { AccountBox } from "@/frontend/practice/AuthGate";
 import { USE_MOCK } from "./config";
+import { CLOUD } from "./supabase";
 import { cx } from "./ui";
 
 const NAV = [
@@ -45,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="mt-auto px-3 text-[11px] text-ink-3">
-          {USE_MOCK ? "Mock 模式（不需後端）" : "已連接後端"}
+          {CLOUD ? <AccountBox /> : USE_MOCK ? "Mock 模式（不需後端）" : "已連接後端"}
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-10 py-8">{children}</main>
