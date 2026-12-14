@@ -64,22 +64,26 @@ export async function startMicCapture(stream: MediaStream): Promise<MicCapture> 
   tap.port.onmessage = (e: MessageEvent<{ t: number; data: Float32Array }>) => blocks.push(e.data);
   const sampleRate = ctx.sampleRate;
 
+  const finish = async (): Promise<CapturedAudio> => {
+    tap.port.postMessage("flush");
+    await new Promise((r) => setTimeout(r, 60));
+    source.disconnect();
+    tap.disconnect();
+    tap.port.onmessage = null;
+    if (ctx.state !== "closed") await ctx.close().catch(() => {});
+    if (!blocks.length) return { samples: new Float32Array(0), sampleRate, startTime: 0 };
+    // 依每個區塊的時間戳放回正確位置（中間如果掉了區塊會補 0，不會讓後面的時間錯位）
+    const t0 = blocks[0].t;
+    const last = blocks[blocks.length - 1];
+    const samples = new Float32Array(Math.round((last.t - t0) * sampleRate) + last.data.length);
+    for (const b of blocks) samples.set(b.data, Math.round((b.t - t0) * sampleRate));
+    return { samples, sampleRate, startTime: t0 };
+  };
+
+  // stop() 可以重複呼叫（例如 reset 與 stop 同時發生）：都拿到同一份結果，AudioContext 只關一次
+  let stopped: Promise<CapturedAudio> | null = null;
   return {
     now: () => ctx.currentTime,
-    async stop() {
-      tap.port.postMessage("flush");
-      await new Promise((r) => setTimeout(r, 60));
-      source.disconnect();
-      tap.disconnect();
-      tap.port.onmessage = null;
-      await ctx.close();
-      if (!blocks.length) return { samples: new Float32Array(0), sampleRate, startTime: 0 };
-      // 依每個區塊的時間戳放回正確位置（中間如果掉了區塊會補 0，不會讓後面的時間錯位）
-      const t0 = blocks[0].t;
-      const last = blocks[blocks.length - 1];
-      const samples = new Float32Array(Math.round((last.t - t0) * sampleRate) + last.data.length);
-      for (const b of blocks) samples.set(b.data, Math.round((b.t - t0) * sampleRate));
-      return { samples, sampleRate, startTime: t0 };
-    },
+    stop: () => (stopped ??= finish()),
   };
 }

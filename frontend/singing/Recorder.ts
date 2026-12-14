@@ -47,7 +47,11 @@ export function useRecorder(stream: MediaStream | null) {
       const pending = startMicCapture(stream).catch(() => null);
       capture.current = pending;
       const cap = await pending;
-      if (!cap || capture.current !== pending) return;
+      if (!cap) return;
+      if (capture.current !== pending) {
+        void cap.stop(); // 等待中被 reset／重新 start 取代：釋放這個 AudioContext 和麥克風節點
+        return;
+      }
 
       // 沒有給歌曲時鐘時，用「錄音中的累積時間」當時鐘（暫停的部分一樣會剪掉）
       let virtual = 0;

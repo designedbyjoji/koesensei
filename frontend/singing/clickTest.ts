@@ -5,6 +5,7 @@
  * 播放期間不斷記下「<audio>.currentTime ↔ AudioContext 時間」來對時，
  * 最後把起音時間和節拍時間都換到 AudioContext 時鐘上回傳。
  */
+import { getAudioEngine, resumeAudioEngine } from "./audioEngine";
 import { type ClickTrack, detectOnsets } from "./latency";
 import { type CapturedAudio, startMicCapture } from "./micCapture";
 import { encodeWavMono } from "./wav";
@@ -35,7 +36,15 @@ export async function startClickTest(
   });
   const url = URL.createObjectURL(encodeWavMono(track.samples, track.sampleRate));
   const audio = new Audio(url);
-  audio.volume = volume;
+  // 跟畫面 5 一樣經過共用 AudioContext 播放（useStemPlayer 的 echoReference）：
+  // 兩條路的輸出延遲差約 20 ms，校正要量的是唱歌時實際走的那條
+  const engine = getAudioEngine();
+  let gain: GainNode | null = null;
+  if (engine) {
+    gain = engine.ctx.createGain();
+    gain.gain.value = volume;
+    engine.ctx.createMediaElementSource(audio).connect(gain).connect(engine.referenceBus);
+  } else audio.volume = volume;
 
   let raf = 0;
   let finished = false;
@@ -46,6 +55,7 @@ export async function startClickTest(
     finished = true;
     cancelAnimationFrame(raf);
     audio.pause();
+    gain?.disconnect();
     URL.revokeObjectURL(url);
     onBeat?.(-1);
   };
@@ -76,6 +86,7 @@ export async function startClickTest(
   };
 
   try {
+    if (engine) await resumeAudioEngine();
     await audio.play();
   } catch {
     end();
