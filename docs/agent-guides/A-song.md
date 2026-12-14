@@ -20,13 +20,16 @@
 - 畫面 3 都能操作：選檔／拖放、格式檢查、歌詞（選填）、版權勾選、四步驟進度、離開頁面後繼續、取消、拖動段落邊界與改名、前往唱前設定。
 - 後端解構工作：狀態 queued → processing → done／failed／cancelled，取消會刪除上傳。
 - `KOE_PIPELINE=mock`（預設）：回傳 demo 歌，**不管使用者貼的歌詞**。
-- `KOE_PIPELINE=real`：已接 Demucs 分離與 pYIN 音高；**歌詞對齊和轉調是 stub**，會丟 `NotImplementedError` 讓工作以「失敗」結束。
+- `KOE_PIPELINE=real`：整條都接好了：Demucs 分離 → pYIN 音高 → `align.py`（WhisperX 逐字對齊，繁體先轉簡體再對齊）→ 切段 → `transpose.py`（−4～+4 key）。
+  - 實測（M 系列筆電、只用 CPU）：52 秒的歌約 42 秒跑完，推估 4 分鐘的歌 3～4 分鐘。第一次會下載模型（貼歌詞約 1.3 GB，不貼還要多 1.6 GB 的聽寫模型）。
+- 部署版（Vercel）沒有後端，所以 Demo 歌是**在本機解構好再發佈成靜態檔**：`backend/songs/publish.py` 轉成 MP3、寫 `public/songs/<id>/song.json` 和 `public/songs/index.json`；mock 模式的 `songApi` 會一起列出（`frontend/song/catalog.ts`）。
+- 給 T 的標註工具：`backend/songs/labels.py`（`export` 匯出 Audacity 標籤檔、`compare` 算對齊誤差並印出 PR 用的表格）。
 
 ## 待辦（依優先順序）
-1. **`align_lyrics()`**（`backend/songs/pipeline.py`）：用 WhisperX 做逐字對齊。有使用者歌詞就用它對齊，沒有就先轉錄（`language="zh"`）。每個中文字一個 `LyricWord`，`targetHz` = 該字時間範圍內原曲音高的中位數（原調）。函式裡的 docstring 有建議做法。
-2. **`transpose_stems()`**：預先產生 −4～+4 key 的伴奏與人聲（`librosa.effects.pitch_shift` 或 `pyrubberband`），輸出 `k{k}/{instrumental,vocals}.wav`，**長度必須和原曲一致**。
-3. 拿 T 人工標註的 demo 歌比對對齊誤差。如果 WhisperX 對歌聲不準，改成「使用者貼歌詞 + 手動微調」為主，先跟我討論 UI 怎麼改。
-4. 量一首約 4 分鐘的歌解構要多久；確認 Demo 環境有沒有 GPU。
+1. T 選好 Demo 歌後：解構 → `publish` → `labels export` 給 T。
+2. 決定音檔放 `public/` 還是 R2。放 R2 要設 CORS，B 的播放器 `<audio>` 也要設 `crossOrigin`（回音消除經過 Web Audio，跨網域沒設會沒聲音）。
+3. T 交回標註後 `labels compare`，數字寫進 PR。誤差太大（多數字差超過 0.3 秒）就改成「使用者貼歌詞 + 手動微調」為主，先跟我討論 UI 怎麼改。
+4. 真的要讓使用者上傳自己的歌，需要一台跑得動 ML 的後端主機（部署是 D 的範圍，A 提供規格）。
 
 ## 別人依賴你的東西（不能隨便改）
 - `SongData` 結構（`contracts/song.ts`）：B、C、D 都在用。`lines[].words[]` 的 `start`、`end`、`targetHz`，`sections[]`，`availableKeys`，`stems`。
