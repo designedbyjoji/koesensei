@@ -15,6 +15,8 @@ import { apiFetch, jsonBody, newId, sleep } from "@/frontend/shared/api-client";
 import { USE_MOCK } from "@/frontend/shared/config";
 import { mockAnalysis, mockKeyRecommendation } from "@/frontend/shared/mocks";
 import type { PitchSample } from "@/frontend/shared/music";
+import { AI_COACH_PATH, type AiCoachErrorCode, type AiCoachStreamEvent, type AiProvider, type AiCoachRequest, coachAnalysis, coachSong, recentMessages } from "./aiCoach";
+import { getAiSettings } from "./aiSettings";
 import { quickAnalysis, voicedRatio } from "./quickAnalysis";
 
 export interface AnalyzeInput {
@@ -94,4 +96,86 @@ export async function analyzeAndRemember(input: AnalyzeInput) {
     return { ...result, recordingUrl: url };
   }
   return result;
+}
+
+// ---------------------------------------------------------------- 問 AI 教練（LLM）
+
+export interface CoachAnswer extends ChatReply {
+  /** ai = LLM 回答；template = 呼叫失敗，改用內建模板（mock 模式）或後端的回覆 */
+  source: "ai" | "template";
+  /** 改用模板（或回覆中斷）時給使用者看的原因 */
+  notice: string | null;
+  model?: string;
+  provider?: AiProvider;
+}
+
+const NOTICES: Record<AiCoachErrorCode, string> = {
+  no_key: "還沒有設定 API key，先用內建建議回答。可以在上方的設定填入免費的 Gemini 或 Groq API key。",
+  bad_key: "API key 無效或沒有權限，先用內建建議回答。請到上方的設定檢查 key。",
+  rate_limited: "AI 呼叫太頻繁或額度用完，先用內建建議回答，請稍後再試。",
+  refused: "AI 沒有回答這個問題，先用內建建議回答。",
+  bad_request: "問題格式有誤，先用內建建議回答。",
+  upstream: "AI 暫時連不上，先用內建建議回答。",
+};
+
+/** 讀串流回應（一行一個 AiCoachStreamEvent） */
+async function* streamEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<AiCoachStreamEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += decoder.decode(value, { stream: !done });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) yield JSON.parse(line) as AiCoachStreamEvent;
+    }
+    if (done) return;
+  }
+}
+
+/**
+ * 先問 LLM（/api/ai/coach）；失敗時改用 coachApi.chat 的回覆，並附上原因。
+ * 有 onDelta 時用串流：每收到一段就回傳目前為止的全文，畫面可以一個字一個字長出來。
+ */
+export async function askCoach(
+  { analysis, song, messages }: ChatRequest & { song: SongData | null },
+  onDelta?: (textSoFar: string) => void,
+): Promise<CoachAnswer> {
+  const { model, apiKeys } = getAiSettings();
+  const body: AiCoachRequest = {
+    analysis: coachAnalysis(analysis),
+    song: song ? coachSong(song) : null,
+    messages: recentMessages(messages),
+    model,
+    ...(onDelta ? { stream: true } : {}),
+    ...(Object.keys(apiKeys).length ? { apiKeys } : {}),
+  };
+  let notice: string;
+  let partial = "";
+  try {
+    const res = await fetch(AI_COACH_PATH, jsonBody(body));
+    if (res.ok && onDelta && res.body && res.headers.get("content-type")?.includes("ndjson")) {
+      for await (const ev of streamEvents(res.body)) {
+        if (ev.type === "delta") onDelta((partial += ev.text));
+        else if (ev.type === "done")
+          return { reply: partial.trim(), action: ev.action, source: "ai", notice: null, model: ev.model, provider: ev.provider };
+        else throw Object.assign(new Error(ev.message), { code: ev.error });
+      }
+      throw new Error("回覆中斷");
+    }
+    const data = await res.json().catch(() => null);
+    if (res.ok && typeof data?.reply === "string") {
+      return { reply: data.reply, action: data.action ?? null, source: "ai", notice: null, model: data.model, provider: data.provider };
+    }
+    notice = NOTICES[data?.error as AiCoachErrorCode] ?? `AI 暫時無法回答（${res.status}），先用內建建議回答。`;
+  } catch (e) {
+    // 回到一半才中斷：保留已經收到的部分
+    if (partial.trim()) return { reply: partial.trim(), action: null, source: "ai", notice: "AI 回覆到一半中斷了。" };
+    notice = NOTICES[(e as { code?: AiCoachErrorCode }).code ?? "upstream"] ?? NOTICES.upstream;
+  }
+  const fallback = await coachApi.chat({ analysis, messages });
+  return { ...fallback, source: "template", notice };
 }

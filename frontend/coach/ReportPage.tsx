@@ -15,6 +15,7 @@ import { formatKey } from "@/frontend/shared/music";
 import { useAsync } from "@/frontend/shared/useAsync";
 import { Badge, Button, Card, ErrorNote, LinkButton, PageFallback, PageHeader, PASS_BG, PASS_LABEL, PASS_TONE, Stat, cx } from "@/frontend/shared/ui";
 import { songApi } from "@/frontend/song/api";
+import { AiSummary } from "./AiSummary";
 import { coachApi } from "./api";
 import { CoachChat } from "./CoachChat";
 import { ComparePlayback } from "./ComparePlayback";
@@ -123,6 +124,8 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
           <Stat label={`音準命中率（±${analysis.mode === "training" ? 50 : 100} 音分）`} value={`${Math.round(analysis.hitRate * 100)}%`} />
           <Stat label="進拍" value={TIMING_LABEL[analysis.timing]} />
         </div>
+
+        <AiSummary analysis={analysis} song={song} />
 
         <Card className="mt-4 p-0">
           {analysis.sectionScores.map((s) => (
@@ -238,7 +241,7 @@ function Report({ analysis, song }: { analysis: AnalysisResult; song: SongData }
       </div>
 
       <div className="xl:sticky xl:top-8 xl:h-[calc(100vh-4rem)]">
-        <CoachChat analysis={analysis} drillHref={drillHref} />
+        <CoachChat analysis={analysis} song={song} drillHref={drillHref} />
       </div>
     </div>
   );
