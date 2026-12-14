@@ -1,8 +1,10 @@
 /**
  * D｜跨次使用的資料：UserProfile、PracticeRecord、Note、歷次 AnalysisResult。
  *
- * 目前存在 localStorage（重新整理、隔天再開都還在）。之後若改存後端，只需替換這個檔案，
- * 其他模組只透過這裡匯出的函式／hook 讀寫。
+ * 沒設定 Supabase 時存在 localStorage（重新整理、隔天再開都還在）。
+ * 雲端模式（frontend/shared/supabase.ts 的 CLOUD）：登入後由 startCloudSession 讀一次帳號的資料放進快取，
+ * 之後每次寫入都在背景同步到 Supabase（cloudSync.ts），不碰 localStorage。
+ * 其他模組只透過這裡匯出的函式／hook 讀寫，不用管資料存在哪裡。
  */
 "use client";
 
@@ -16,7 +18,9 @@ import type {
   UserProfile,
 } from "@/contracts";
 import { mockAnalysis, mockNotes, mockPractice, mockProfile } from "@/frontend/shared/mocks";
-import { clearRecordings } from "./recordings";
+import { CLOUD } from "@/frontend/shared/supabase";
+import { type CloudKind, deleteCloudData, loadCloudData, syncCloud } from "./cloudSync";
+import { clearRecordings, setRecordingsUser } from "./recordings";
 
 const K = {
   profile: "koe:profile",
@@ -35,14 +39,16 @@ export const DEFAULT_PROFILE: UserProfile = {
 };
 
 // ---------------------------------------------------------------------------
-// 底層：localStorage + 快取 + 訂閱
+// 底層：localStorage（或雲端）+ 快取 + 訂閱
 // ---------------------------------------------------------------------------
 const cache = new Map<string, unknown>();
 const listeners = new Set<() => void>();
 const hasWindow = () => typeof window !== "undefined";
+const notifyAll = () => listeners.forEach((l) => l());
 
 function read<T>(key: string, fallback: T): T {
   if (!hasWindow()) return fallback;
+  if (CLOUD) return (cache.has(key) ? cache.get(key) : fallback) as T;
   ensureSeeded();
   if (!cache.has(key)) {
     const raw = localStorage.getItem(key);
@@ -53,8 +59,110 @@ function read<T>(key: string, fallback: T): T {
 
 function write<T>(key: string, value: T) {
   cache.set(key, value);
-  localStorage.setItem(key, JSON.stringify(value));
-  listeners.forEach((l) => l());
+  if (CLOUD) queueSync(key);
+  else localStorage.setItem(key, JSON.stringify(value));
+  notifyAll();
+}
+
+// ---------------------------------------------------------------------------
+// 雲端模式：登入後讀一次，寫入時背景同步
+// ---------------------------------------------------------------------------
+const CLOUD_KIND: Partial<Record<string, CloudKind>> = {
+  [K.profile]: "profile",
+  [K.notes]: "notes",
+  [K.analyses]: "analyses",
+  [K.practice]: "practice",
+};
+
+let cloudUser: string | null = null;
+/** 每種資料最後一次確定存進雲端的版本；同步時跟它比，失敗的改動下次會一起補上 */
+const remote = new Map<string, unknown>();
+let queue: Promise<void> = Promise.resolve();
+
+export interface CloudStatus {
+  /** 還在上傳的改動數 */
+  pending: number;
+  /** 最近一次同步失敗的原因；成功後清掉 */
+  error: string | null;
+}
+let cloudStatus: CloudStatus = { pending: 0, error: null };
+const statusListeners = new Set<() => void>();
+function setCloudStatus(patch: Partial<CloudStatus>) {
+  cloudStatus = { ...cloudStatus, ...patch };
+  statusListeners.forEach((l) => l());
+}
+
+/** 雲端同步狀態（給畫面顯示「儲存中」「儲存失敗」） */
+export function useCloudStatus(): CloudStatus {
+  return useSyncExternalStore(
+    (l) => {
+      statusListeners.add(l);
+      return () => statusListeners.delete(l);
+    },
+    () => cloudStatus,
+    () => cloudStatus,
+  );
+}
+
+function queueSync(key: string) {
+  const kind = CLOUD_KIND[key];
+  const user = cloudUser;
+  if (!kind || !user) return;
+  setCloudStatus({ pending: cloudStatus.pending + 1 });
+  queue = queue
+    .then(async () => {
+      if (cloudUser !== user) return; // 已經登出或換帳號
+      const next = cache.get(key);
+      const base = remote.get(key);
+      if (next === base) return;
+      await syncCloud(user, kind, base, next);
+      remote.set(key, next);
+      setCloudStatus({ error: null });
+    })
+    .catch((e) => {
+      console.warn("[store] 雲端同步失敗", e);
+      setCloudStatus({ error: e instanceof Error ? e.message : String(e) });
+    })
+    .finally(() => setCloudStatus({ pending: cloudStatus.pending - 1 }));
+}
+
+/** 重新上傳還沒存進雲端的改動（網路恢復時、使用者按「重試」） */
+export function retryCloudSync() {
+  for (const key of Object.keys(CLOUD_KIND)) if (cache.has(key) && cache.get(key) !== remote.get(key)) queueSync(key);
+}
+
+/** 等背景同步做完（登出前呼叫，避免最後的改動沒存到） */
+export const flushCloudSync = () => queue;
+
+/** 登入後呼叫：讀這個帳號的所有資料放進快取。新帳號從空白開始（會先到音域測試）。 */
+export async function startCloudSession(userId: string) {
+  const data = await loadCloudData(userId);
+  cache.clear();
+  remote.clear();
+  const entries: [string, unknown][] = [
+    [K.profile, data.profile],
+    [K.notes, data.notes],
+    [K.analyses, data.analyses],
+    [K.practice, data.practice],
+  ];
+  for (const [key, value] of entries) {
+    remote.set(key, value);
+    if (value !== null) cache.set(key, value);
+  }
+  cloudUser = userId;
+  setRecordingsUser(userId);
+  setCloudStatus({ pending: 0, error: null });
+  notifyAll();
+}
+
+/** 登出：清掉記憶體裡這個帳號的資料 */
+export function endCloudSession() {
+  cloudUser = null;
+  setRecordingsUser(null);
+  cache.clear();
+  remote.clear();
+  setCloudStatus({ pending: 0, error: null });
+  notifyAll();
 }
 
 function subscribe(listener: () => void) {
@@ -94,6 +202,10 @@ export function loadDemoData(notify = true) {
     [K.analyses, { [mockAnalysis.id]: mockAnalysis }],
     [K.practice, { [mockPractice.songId]: mockPractice }],
   ];
+  if (CLOUD) {
+    for (const [key, value] of entries) write(key, value);
+    return;
+  }
   for (const [key, value] of entries) {
     cache.set(key, value);
     localStorage.setItem(key, JSON.stringify(value));
@@ -103,8 +215,16 @@ export function loadDemoData(notify = true) {
 
 /** 隱私：清除所有紀錄（回到首次使用狀態） */
 export function resetAll() {
-  for (const key of Object.values(K)) localStorage.removeItem(key);
   void clearRecordings().catch(() => {});
+  if (CLOUD) {
+    const user = cloudUser;
+    cache.clear();
+    for (const key of Object.keys(CLOUD_KIND)) remote.set(key, undefined);
+    if (user) queue = queue.then(() => deleteCloudData(user)).catch((e) => setCloudStatus({ error: String(e) }));
+    notifyAll();
+    return;
+  }
+  for (const key of Object.values(K)) localStorage.removeItem(key);
   localStorage.setItem(K.seeded, "1");
   cache.clear();
   listeners.forEach((l) => l());

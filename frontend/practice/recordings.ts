@@ -1,8 +1,13 @@
 /**
- * 錄音保存（D）：mock 模式／沒有後端時，把每次演唱的錄音存在瀏覽器的 IndexedDB，
- * 重新整理後報告頁仍能對比播放。以分析 id 為 key，只留最近 KEEP 筆（一首 4 分鐘約 7.7 MB）。
+ * 錄音保存（D）：讓重新整理、換裝置後報告頁仍能對比播放。以分析 id 為 key。
+ * - 雲端模式（已登入）：壓成 Opus（frontend/singing/opus.ts，一首 4 分鐘約 1 MB）上傳到 Supabase Storage
+ *   的 `recordings/<user_id>/<analysisId>`，只有本人讀得到。瀏覽器不能壓縮時上傳原本的 WAV。
+ * - 沒有 Supabase：存在瀏覽器的 IndexedDB，只留最近 KEEP 筆（一首 4 分鐘約 7.7 MB）。
  * 設定頁「保留我的錄音」關掉時不再保存，並刪除已存的錄音。
  */
+import { wavToOpus } from "@/frontend/singing/opus";
+import { CLOUD, RECORDINGS_BUCKET, supabase } from "@/frontend/shared/supabase";
+
 const DB_NAME = "koe";
 const STORE = "recordings";
 const KEEP = 20;
@@ -41,7 +46,50 @@ function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequ
   );
 }
 
+// ---------------------------------------------------------------- 雲端（Supabase Storage）
+let cloudUser: string | null = null;
+/** store.ts 在登入／登出時呼叫 */
+export function setRecordingsUser(userId: string | null) {
+  cloudUser = userId;
+}
+
+const bucket = () => supabase().storage.from(RECORDINGS_BUCKET);
+const cloudPath = (analysisId: string) => `${cloudUser}/${analysisId}`;
+
+async function saveCloud(analysisId: string, wav: Blob) {
+  const blob = (await wavToOpus(wav)) ?? wav;
+  const { error } = await bucket().upload(cloudPath(analysisId), blob, { contentType: blob.type || "audio/wav", upsert: true });
+  if (error) throw new Error(error.message);
+}
+
+async function getCloud(analysisId: string): Promise<Blob | null> {
+  const { data, error } = await bucket().download(cloudPath(analysisId));
+  if (error) {
+    // 沒存過（舊紀錄、當時關掉保存）不算錯
+    if (/not.?found|object not found|400|404/i.test(`${error.message} ${(error as { status?: number }).status ?? ""}`)) return null;
+    throw new Error(error.message);
+  }
+  return data;
+}
+
+async function clearCloud() {
+  const user = cloudUser;
+  for (;;) {
+    const { data, error } = await bucket().list(user ?? "", { limit: 100 });
+    if (error) throw new Error(error.message);
+    const files = (data ?? []).filter((f) => f.id); // 資料夾沒有 id
+    if (!files.length) return;
+    const { error: rmError } = await bucket().remove(files.map((f) => `${user}/${f.name}`));
+    if (rmError) throw new Error(rmError.message);
+  }
+}
+
+// ---------------------------------------------------------------- 對外
 export async function saveRecording(analysisId: string, blob: Blob): Promise<void> {
+  if (CLOUD) {
+    if (cloudUser) await saveCloud(analysisId, blob);
+    return;
+  }
   await run("readwrite", (s) => s.put({ id: analysisId, blob, at: Date.now() } satisfies StoredRecording));
   const all = await run<StoredRecording[]>("readonly", (s) => s.getAll());
   const old = all.sort((a, b) => b.at - a.at).slice(KEEP);
@@ -49,10 +97,15 @@ export async function saveRecording(analysisId: string, blob: Blob): Promise<voi
 }
 
 export async function getRecording(analysisId: string): Promise<Blob | null> {
+  if (CLOUD) return cloudUser ? getCloud(analysisId) : null;
   const r = await run<StoredRecording | undefined>("readonly", (s) => s.get(analysisId));
   return r?.blob ?? null;
 }
 
 export async function clearRecordings(): Promise<void> {
+  if (CLOUD) {
+    if (cloudUser) await clearCloud();
+    return;
+  }
   await run("readwrite", (s) => s.clear());
 }

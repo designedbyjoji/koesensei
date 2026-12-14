@@ -64,3 +64,29 @@ export async function resampleMono(samples: Float32Array, fromRate: number, toRa
   src.start();
   return (await offline.startRendering()).getChannelData(0);
 }
+
+/** 讀回 encodeWavMono 產生的 WAV（16-bit PCM；多聲道只取第一軌）。格式不對時丟錯。 */
+export function decodeWavMono(buf: ArrayBuffer): { samples: Float32Array; sampleRate: number } {
+  const v = new DataView(buf);
+  const tag = (o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (buf.byteLength < 12 || tag(0) !== "RIFF" || tag(8) !== "WAVE") throw new Error("不是 WAV 檔");
+  let channels = 1;
+  let sampleRate = 0;
+  for (let o = 12; o + 8 <= buf.byteLength; ) {
+    const id = tag(o);
+    const size = v.getUint32(o + 4, true);
+    if (id === "fmt ") {
+      if (v.getUint16(o + 8, true) !== 1 || v.getUint16(o + 22, true) !== 16) throw new Error("只支援 16-bit PCM WAV");
+      channels = v.getUint16(o + 10, true);
+      sampleRate = v.getUint32(o + 12, true);
+    } else if (id === "data") {
+      if (!sampleRate) throw new Error("WAV 缺少 fmt 區塊");
+      const n = Math.floor(Math.min(size, buf.byteLength - o - 8) / (2 * channels));
+      const samples = new Float32Array(n);
+      for (let i = 0; i < n; i++) samples[i] = v.getInt16(o + 8 + i * 2 * channels, true) / 0x8000;
+      return { samples, sampleRate };
+    }
+    o += 8 + size + (size % 2);
+  }
+  throw new Error("WAV 缺少 data 區塊");
+}

@@ -12,6 +12,7 @@ import { Button, Card, CardTitle, PageHeader, Placeholder, Segmented, Toggle } f
 import { DeviceCheck } from "@/frontend/singing/DeviceCheck";
 import { LatencyCalibration } from "@/frontend/singing/LatencyCalibration";
 import { listMicrophones } from "@/frontend/singing/useMicrophone";
+import { CLOUD } from "@/frontend/shared/supabase";
 import { clearRecordings } from "./recordings";
 import { loadDemoData, resetAll, updateProfile, useProfile } from "./store";
 
@@ -103,17 +104,17 @@ export default function SettingsPage() {
           <Toggle
             checked={s.keepRecordings}
             onChange={(v) => {
-              if (!v && !confirm("關閉後會刪除這台裝置上保存的錄音，報告頁就不能再播你唱的部分。確定嗎？")) return;
+              if (!v && !confirm(`關閉後會刪除${CLOUD ? "你帳號裡" : "這台裝置上"}保存的錄音，報告頁就不能再播你唱的部分。確定嗎？`)) return;
               if (!v) void clearRecordings();
               updateProfile({ settings: { keepRecordings: v } });
             }}
-            label="保留我的錄音（存在這台裝置，用於對比播放）"
+            label={CLOUD ? "保留我的錄音（壓縮後存在你的帳號，用於對比播放）" : "保留我的錄音（存在這台裝置，用於對比播放）"}
           />
           <Placeholder owner="T">隱私設定包含哪些項目待決</Placeholder>
           <div className="flex gap-2">
             <Button
               variant="danger"
-              onClick={() => confirm("確定要清除所有紀錄、筆記和音域設定嗎？") && resetAll()}
+              onClick={() => confirm(CLOUD ? "確定要清除你帳號裡的所有紀錄、筆記、錄音和音域設定嗎？帳號本身會保留。" : "確定要清除所有紀錄、筆記和音域設定嗎？") && resetAll()}
             >
               清除所有紀錄
             </Button>

@@ -99,8 +99,10 @@ export async function analyzeAndRemember(input: AnalyzeInput) {
   if (USE_MOCK && input.recording) {
     const url = URL.createObjectURL(input.recording);
     liveBlobUrls.add(url);
-    // 存進瀏覽器（IndexedDB），重新整理後還能對比播放；存不進去也不影響這次的報告
-    if (getProfile().settings.keepRecordings) await saveRecording(result.id, input.recording).catch(() => {});
+    // 保存錄音（登入時壓縮後上傳到帳號，否則存瀏覽器），重新整理後還能對比播放；
+    // 在背景做，存不進去也不影響這次的報告（這次用下面的 blob 網址播放）
+    if (getProfile().settings.keepRecordings)
+      void saveRecording(result.id, input.recording).catch((e) => console.warn("[recording] 保存失敗", e));
     return { ...result, recordingUrl: url };
   }
   return result;
