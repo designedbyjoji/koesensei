@@ -16,6 +16,7 @@ import type {
   UserProfile,
 } from "@/contracts";
 import { mockAnalysis, mockNotes, mockPractice, mockProfile } from "@/frontend/shared/mocks";
+import { clearRecordings } from "./recordings";
 
 const K = {
   profile: "koe:profile",
@@ -103,6 +104,7 @@ export function loadDemoData(notify = true) {
 /** 隱私：清除所有紀錄（回到首次使用狀態） */
 export function resetAll() {
   for (const key of Object.values(K)) localStorage.removeItem(key);
+  void clearRecordings().catch(() => {});
   localStorage.setItem(K.seeded, "1");
   cache.clear();
   listeners.forEach((l) => l());

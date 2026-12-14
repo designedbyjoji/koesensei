@@ -12,6 +12,7 @@ import { Button, Card, CardTitle, PageHeader, Placeholder, Segmented, Toggle } f
 import { DeviceCheck } from "@/frontend/singing/DeviceCheck";
 import { LatencyCalibration } from "@/frontend/singing/LatencyCalibration";
 import { listMicrophones } from "@/frontend/singing/useMicrophone";
+import { clearRecordings } from "./recordings";
 import { loadDemoData, resetAll, updateProfile, useProfile } from "./store";
 
 export default function SettingsPage() {
@@ -99,7 +100,15 @@ export default function SettingsPage() {
 
         <Card className="flex flex-col gap-4">
           <CardTitle>隱私</CardTitle>
-          <Toggle checked={s.keepRecordings} onChange={(v) => updateProfile({ settings: { keepRecordings: v } })} label="保留我的錄音（用於對比播放）" />
+          <Toggle
+            checked={s.keepRecordings}
+            onChange={(v) => {
+              if (!v && !confirm("關閉後會刪除這台裝置上保存的錄音，報告頁就不能再播你唱的部分。確定嗎？")) return;
+              if (!v) void clearRecordings();
+              updateProfile({ settings: { keepRecordings: v } });
+            }}
+            label="保留我的錄音（存在這台裝置，用於對比播放）"
+          />
           <Placeholder owner="T">隱私設定包含哪些項目待決</Placeholder>
           <div className="flex gap-2">
             <Button

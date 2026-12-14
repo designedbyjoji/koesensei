@@ -1,6 +1,7 @@
 /**
  * C｜評分與 AI 教練：前端 API。
  */
+import { useEffect, useState } from "react";
 import type {
   AnalysisResult,
   ChatReply,
@@ -19,6 +20,8 @@ import { AI_COACH_PATH, type AiCoachErrorCode, type AiCoachStreamEvent, type AiP
 import { getAiSettings } from "./aiSettings";
 import { songApi } from "@/frontend/song/api";
 import { recommendKey } from "./keyRecommend";
+import { getProfile } from "@/frontend/practice/store";
+import { getRecording, saveRecording } from "@/frontend/practice/recordings";
 import { quickAnalysis, voicedRatio } from "./quickAnalysis";
 
 export interface AnalyzeInput {
@@ -96,6 +99,8 @@ export async function analyzeAndRemember(input: AnalyzeInput) {
   if (USE_MOCK && input.recording) {
     const url = URL.createObjectURL(input.recording);
     liveBlobUrls.add(url);
+    // 存進瀏覽器（IndexedDB），重新整理後還能對比播放；存不進去也不影響這次的報告
+    if (getProfile().settings.keepRecordings) await saveRecording(result.id, input.recording).catch(() => {});
     return { ...result, recordingUrl: url };
   }
   return result;
@@ -181,4 +186,35 @@ export async function askCoach(
   }
   const fallback = await coachApi.chat({ analysis, messages });
   return { ...fallback, source: "template", notice };
+}
+
+/**
+ * 對比播放用的錄音網址。blob URL 失效（重新整理過）時，改從瀏覽器保存的錄音（IndexedDB）重新載入。
+ * loading = 正在找保存的錄音。
+ */
+export function useRecordingUrl(analysis: AnalysisResult): { url: string | null; loading: boolean } {
+  const live = playableRecordingUrl(analysis);
+  const needsStored = USE_MOCK && !live;
+  const [stored, setStored] = useState<{ id: string; url: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!needsStored) return;
+    let url: string | null = null;
+    let cancelled = false;
+    getRecording(analysis.id)
+      .catch(() => null)
+      .then((blob) => {
+        if (cancelled) return;
+        url = blob ? URL.createObjectURL(blob) : null;
+        setStored({ id: analysis.id, url });
+      });
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [analysis.id, needsStored]);
+
+  if (!needsStored) return { url: live, loading: false };
+  if (stored?.id !== analysis.id) return { url: null, loading: true };
+  return { url: stored.url, loading: false };
 }
