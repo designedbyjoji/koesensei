@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 畫面 2｜首頁（負責人：D）：我的歌曲（含「解構中」與完成通知）、今日練習。
+ * 畫面 2｜首頁（負責人：D）：歌曲庫（所有帳號共用，含「解構中」與完成通知）、今日練習。
  */
 import { Bell, ChevronRight, Loader2, Music2, Upload } from "lucide-react";
 import Link from "next/link";
@@ -92,7 +92,7 @@ export default function HomePage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
-          <CardTitle>我的歌曲</CardTitle>
+          <CardTitle action={<span className="text-xs text-ink-3">所有帳號共用</span>}>歌曲庫</CardTitle>
           {!songs && <Loader2 className="h-4 w-4 animate-spin text-ink-3" />}
           <ul className="flex flex-col">
             {songs?.map((s) => {
