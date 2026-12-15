@@ -6,7 +6,7 @@
  * API key：部署的網站（production build）一律用使用者在設定填的 key，伺服器不提供 key、也不讀 key 的環境變數。
  * 只有本機開發（`npm run dev`）時，使用者沒填的供應商才會用環境變數（ANTHROPIC_API_KEY／GEMINI_API_KEY／GROQ_API_KEY；
  * 也可以用 GEMINI_API_KEYS 這種複數名稱放多個 key，以逗號分隔：依序使用，只有 key 無效時才換下一個，額度用完不會換）。
- * 沒有 key 時回傳 { error: "no_key" }，前端改用模板回覆。key 不會被記錄或回傳。
+ * 沒有 key 時回傳 { error: "no_key" }，前端不回答、提醒使用者去填 key。key 不會被記錄或回傳。
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";

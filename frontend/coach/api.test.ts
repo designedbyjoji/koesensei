@@ -29,10 +29,30 @@ describe("askCoach 連不上網路", () => {
     expect(r.notice).toContain("重送");
   });
 
-  it("API key 有問題不算網路問題，不顯示重送", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "no_key" }), { status: 400 })));
+  it("沒有 key 時 AI 不回答，只提醒去填 key", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "no_key" }), { status: 503 })));
     const r = await askCoach({ analysis: mockAnalysis, song: null, messages: [{ role: "user", content: "長音怎麼撐住？" }] });
-    expect(r.source).toBe("template");
-    expect(r.retryable).toBe(false);
+    expect(r.needsKey).toBe("no_key");
+    expect(r.reply).toBe("");
+    expect(r.action).toBeNull();
+    expect(r.notice).toContain("填 AI key");
+  });
+
+  it("key 無效也一樣只提醒，不給內建建議", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "bad_key" }), { status: 401 })));
+    const r = await askCoach({ analysis: mockAnalysis, song: null, messages: [{ role: "user", content: "長音怎麼撐住？" }] });
+    expect(r.needsKey).toBe("bad_key");
+    expect(r.reply).toBe("");
+  });
+
+  it("串流途中回報沒有 key 也一樣", async () => {
+    const body = JSON.stringify({ type: "error", error: "no_key", message: "沒有設定 API key" }) + "\n";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } })),
+    );
+    const r = await askCoach({ analysis: mockAnalysis, song: null, messages: [{ role: "user", content: "長音怎麼撐住？" }] }, () => {});
+    expect(r.needsKey).toBe("no_key");
+    expect(r.reply).toBe("");
   });
 });
