@@ -251,12 +251,13 @@ function Drill({ song, initialSection, initialKey, mode }: { song: SongData; ini
             <select
               value={sectionId}
               disabled={phase === "looping"}
+              title={phase === "looping" ? "循環中不能換，先按暫停" : undefined}
               onChange={(e) => {
                 setSectionId(e.target.value);
                 setLineIndex("all");
                 resetRun();
               }}
-              className="rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+              className="rounded-lg border border-line bg-bg px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
             >
               {sung.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -267,8 +268,9 @@ function Drill({ song, initialSection, initialKey, mode }: { song: SongData; ini
             <select
               value={String(lineIndex)}
               disabled={phase === "looping"}
+              title={phase === "looping" ? "循環中不能換，先按暫停" : undefined}
               onChange={(e) => setLineIndex(e.target.value === "all" ? "all" : Number(e.target.value))}
-              className="rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+              className="rounded-lg border border-line bg-bg px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
             >
               <option value="all">整段</option>
               {sectionLines.map((l) => (
@@ -277,6 +279,7 @@ function Drill({ song, initialSection, initialKey, mode }: { song: SongData; ini
                 </option>
               ))}
             </select>
+            {phase === "looping" && <div className="-mt-2 text-xs text-ink-3">循環中不能換段落，先按暫停。</div>}
             <Segmented
               value={rate}
               onChange={(v) => {

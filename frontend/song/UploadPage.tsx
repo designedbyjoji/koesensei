@@ -73,6 +73,11 @@ export default function UploadPage() {
     setSubmitting(true);
     try {
       const j = await songApi.uploadSong({ file, lyrics, copyrightConfirmed: confirmed });
+      // 送出後清空表單：離開再回來（Next.js 會保留頁面狀態）時不會用同一個檔案再解構一次
+      setFile(null);
+      setLyrics("");
+      setConfirmed(false);
+      setJob(null);
       router.replace(`/upload?song=${j.songId}`);
     } finally {
       setSubmitting(false);

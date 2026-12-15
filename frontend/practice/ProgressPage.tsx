@@ -46,7 +46,7 @@ export default function ProgressPage() {
                 />
                 <Badge tone={n.source === "ai" ? "user" : "neutral"}>{n.source === "ai" ? "AI" : "我"}</Badge>
                 <Toggle checked={n.enabled} onChange={(v) => updateNote(n.id, { enabled: v })} label="" />
-                <button type="button" aria-label="刪除筆記" onClick={() => deleteNote(n.id)} className="text-ink-3 hover:text-fail">
+                <button type="button" aria-label="刪除筆記" onClick={() => confirm("確定刪除這則筆記嗎？") && deleteNote(n.id)} className="text-ink-3 hover:text-fail">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </li>

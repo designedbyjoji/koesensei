@@ -4,6 +4,7 @@
  *   的 `recordings/<user_id>/<analysisId>`，只有本人讀得到。瀏覽器不能壓縮時上傳原本的 WAV。
  * - 沒有 Supabase：存在瀏覽器的 IndexedDB，只留最近 KEEP 筆（一首 4 分鐘約 7.7 MB）。
  * 設定頁「保留我的錄音」關掉時不再保存，並刪除已存的錄音。
+ * 雲端上傳失敗（例如斷網）時先留在記憶體，網路恢復時自動重傳；這段期間報告頁也讀得到。
  */
 import { wavToOpus } from "@/frontend/singing/opus";
 import { CLOUD, RECORDINGS_BUCKET, supabase } from "@/frontend/shared/supabase";
@@ -50,6 +51,7 @@ function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequ
 let cloudUser: string | null = null;
 /** store.ts 在登入／登出時呼叫 */
 export function setRecordingsUser(userId: string | null) {
+  if (userId !== cloudUser) pendingUploads.clear();
   cloudUser = userId;
 }
 
@@ -61,6 +63,26 @@ async function saveCloud(analysisId: string, wav: Blob) {
   const { error } = await bucket().upload(cloudPath(analysisId), blob, { contentType: blob.type || "audio/wav", upsert: true });
   if (error) throw new Error(error.message);
 }
+
+/** 上傳失敗、等網路恢復再傳的錄音（以分析 id 為 key；換帳號時清掉） */
+const pendingUploads = new Map<string, { user: string; wav: Blob }>();
+
+async function retryPendingUploads() {
+  for (const [id, p] of [...pendingUploads]) {
+    if (p.user !== cloudUser) {
+      pendingUploads.delete(id);
+      continue;
+    }
+    try {
+      await saveCloud(id, p.wav);
+      pendingUploads.delete(id);
+    } catch (e) {
+      console.warn("[recording] 重傳失敗，下次連上網路再試", e);
+      return;
+    }
+  }
+}
+if (typeof window !== "undefined") window.addEventListener("online", () => void retryPendingUploads());
 
 async function getCloud(analysisId: string): Promise<Blob | null> {
   const { data, error } = await bucket().download(cloudPath(analysisId));
@@ -87,7 +109,14 @@ async function clearCloud() {
 // ---------------------------------------------------------------- 對外
 export async function saveRecording(analysisId: string, blob: Blob): Promise<void> {
   if (CLOUD) {
-    if (cloudUser) await saveCloud(analysisId, blob);
+    const user = cloudUser;
+    if (!user) return;
+    try {
+      await saveCloud(analysisId, blob);
+    } catch (e) {
+      pendingUploads.set(analysisId, { user, wav: blob });
+      throw e;
+    }
     return;
   }
   await run("readwrite", (s) => s.put({ id: analysisId, blob, at: Date.now() } satisfies StoredRecording));
@@ -97,13 +126,18 @@ export async function saveRecording(analysisId: string, blob: Blob): Promise<voi
 }
 
 export async function getRecording(analysisId: string): Promise<Blob | null> {
-  if (CLOUD) return cloudUser ? getCloud(analysisId) : null;
+  if (CLOUD) {
+    const pending = pendingUploads.get(analysisId);
+    if (pending && pending.user === cloudUser) return pending.wav;
+    return cloudUser ? getCloud(analysisId) : null;
+  }
   const r = await run<StoredRecording | undefined>("readonly", (s) => s.get(analysisId));
   return r?.blob ?? null;
 }
 
 export async function clearRecordings(): Promise<void> {
   if (CLOUD) {
+    pendingUploads.clear();
     if (cloudUser) await clearCloud();
     return;
   }
