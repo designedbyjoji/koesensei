@@ -177,7 +177,7 @@ function Setup({ song, rec }: { song: SongData; rec: KeyRecommendation }) {
               value={mode}
               onChange={setMode}
               options={[
-                { value: "casual", label: "娛樂模式", hint: "判定較寬，多鼓勵" },
+                { value: "casual", label: "娛樂模式", hint: "±100 音分內算準，多鼓勵" },
                 { value: "training", label: "特訓模式", hint: "±50 音分內才算準" },
               ]}
             />

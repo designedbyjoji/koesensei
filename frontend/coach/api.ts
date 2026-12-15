@@ -84,6 +84,9 @@ const mock = {
       return { reply: `你這次用 ${analysis.keyShift} key。如果副歌高音一直上不去，可以先再降 1 key，練到連續 3 次達標再升回來。`, action: null };
     if (/長音|撐/.test(q))
       return { reply: "長音前先吸飽氣，唱的時候想像聲音往前送；最後一拍不要放鬆，撐到伴奏換和弦再收。", action: null };
+    // 內建建議只懂練唱的問題；其他問題（例如「我感冒了會影響嗎？」）不要硬套這次的重點
+    if (!/準|音|唱|句|拍|低|高|段|歌|錯|分|練|為什麼|怎麼/.test(q))
+      return { reply: "內建建議只能回答這次演唱的音準、進拍、換 key、長音這類問題。這個問題要在上方設定填 AI key，才能由 AI 回答。", action: null };
     if (top) return { reply: `${top.title}。${top.detail}建議先放慢到 0.75 倍，只練這幾個字，練到連續 3 次都在範圍內，再接回整句。`, action: sec ? { type: "drill", sectionId: sec } : null };
     return { reply: "這次整體唱得很穩，可以試試看升 1 key 挑戰看看！", action: null };
   },
@@ -117,7 +120,12 @@ export interface CoachAnswer extends ChatReply {
   notice: string | null;
   model?: string;
   provider?: AiProvider;
+  /** 因為連不上網路才改用內建建議：畫面顯示「重送」 */
+  retryable?: boolean;
 }
+
+/** 等 AI 開始回覆最多幾毫秒；超過就當作連不上，不要一直轉圈 */
+export const AI_RESPONSE_TIMEOUT_MS = 20_000;
 
 const NOTICES: Record<AiCoachErrorCode, string> = {
   no_key: "還沒有設定 API key，先用內建建議回答。可以在上方的設定填入免費的 Gemini 或 Groq API key。",
@@ -164,9 +172,14 @@ export async function askCoach(
     ...(Object.keys(apiKeys).length ? { apiKeys } : {}),
   };
   let notice: string;
+  let retryable = false;
   let partial = "";
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), AI_RESPONSE_TIMEOUT_MS);
   try {
-    const res = await fetch(AI_COACH_PATH, jsonBody(body));
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new TypeError("offline");
+    const res = await fetch(AI_COACH_PATH, { ...jsonBody(body), signal: abort.signal });
+    clearTimeout(timer);
     if (res.ok && onDelta && res.body && res.headers.get("content-type")?.includes("ndjson")) {
       for await (const ev of streamEvents(res.body)) {
         if (ev.type === "delta") onDelta((partial += ev.text));
@@ -183,11 +196,18 @@ export async function askCoach(
     notice = NOTICES[data?.error as AiCoachErrorCode] ?? `AI 暫時無法回答（${res.status}），先用內建建議回答。`;
   } catch (e) {
     // 回到一半才中斷：保留已經收到的部分
-    if (partial.trim()) return { reply: partial.trim(), action: null, source: "ai", notice: "AI 回覆到一半中斷了。" };
-    notice = NOTICES[(e as { code?: AiCoachErrorCode }).code ?? "upstream"] ?? NOTICES.upstream;
+    if (partial.trim()) return { reply: partial.trim(), action: null, source: "ai", notice: "AI 回覆到一半中斷了。", retryable: true };
+    // fetch 本身失敗（沒網路）或等太久：可以重送
+    const network = e instanceof TypeError || (e as Error).name === "AbortError";
+    notice = network
+      ? "連不上網路（或等太久），先用內建建議回答。連上網路後可以按「重送」。"
+      : (NOTICES[(e as { code?: AiCoachErrorCode }).code ?? "upstream"] ?? NOTICES.upstream);
+    retryable = network;
+  } finally {
+    clearTimeout(timer);
   }
   const fallback = await coachApi.chat({ analysis, messages });
-  return { ...fallback, source: "template", notice };
+  return { ...fallback, source: "template", notice, retryable };
 }
 
 /**

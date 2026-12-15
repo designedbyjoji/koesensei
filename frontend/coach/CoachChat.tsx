@@ -4,7 +4,7 @@
  * 問 AI 教練：根據這次的分析結果回答。回覆可附帶「幫我開始練」動作。
  * 先問 Claude（/api/ai/coach）；沒有 key 或呼叫失敗時改用內建建議，並說明原因。
  */
-import { Loader2, Send, Settings2, Sparkles } from "lucide-react";
+import { Loader2, RotateCcw, Send, Settings2, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AnalysisResult, ChatMessage, SongData } from "@/contracts";
@@ -16,7 +16,7 @@ import { type CoachAnswer, askCoach } from "./api";
 
 const SUGGESTIONS = ["幫我開始練", "換 key 會比較好嗎？", "長音怎麼撐住？"];
 
-type Message = ChatMessage & Partial<Pick<CoachAnswer, "action" | "source" | "notice" | "model" | "provider">>;
+type Message = ChatMessage & Partial<Pick<CoachAnswer, "action" | "source" | "notice" | "model" | "provider" | "retryable">>;
 
 export function CoachChat({
   analysis,
@@ -34,13 +34,13 @@ export function CoachChat({
   const [pending, setPending] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
-  async function send(text: string) {
+  async function send(text: string, history: Message[] = messages) {
     if (!text.trim() || pending) return;
     if (text === "幫我開始練" && analysis.recommendedSectionId) {
       router.push(drillHref(analysis.recommendedSectionId));
       return;
     }
-    const next: Message[] = [...messages, { role: "user", content: text }];
+    const next: Message[] = [...history, { role: "user", content: text }];
     setMessages(next);
     setInput("");
     setPending(true);
@@ -104,6 +104,17 @@ export function CoachChat({
               </div>
             )}
             {m.notice && <div className="px-1 text-[11px] text-warn">{m.notice}</div>}
+            {m.retryable && i === messages.length - 1 && messages[i - 1]?.role === "user" && (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => void send(messages[i - 1].content, messages.slice(0, i - 1))}
+                className="flex items-center gap-1 self-start px-1 text-[11px] text-user hover:underline disabled:opacity-40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                重送
+              </button>
+            )}
           </div>
         ))}
         {pending && messages.at(-1)?.role === "user" && <Loader2 className="h-4 w-4 animate-spin text-ink-3" />}

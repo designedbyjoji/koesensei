@@ -27,7 +27,8 @@ import { useRecorder } from "./Recorder";
 import { useMicrophone } from "./useMicrophone";
 import { usePitch } from "./usePitch";
 
-type Phase = "ready" | "countdown" | "singing" | "paused" | "analyzing";
+/** failed = 分析失敗（錄音還留著，可以重試）；offline = 分析好了但沒網路，連上後自動前往報告 */
+type Phase = "ready" | "countdown" | "singing" | "paused" | "analyzing" | "failed" | "offline";
 
 export default function SingPage() {
   use(browser("Singing needs the microphone and Web Audio."));
@@ -72,6 +73,10 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
   const lineScores = useRef(new Map<number, LineScore>());
   const guideUsed = useRef(false);
   const session = useRef<{ id: string; startedAt: string } | null>(null);
+  /** 唱完還沒成功分析的這一次：分析失敗時保留，讓使用者重試，錄音不會不見 */
+  const pendingFinish = useRef<{ session: SingingSession; recording: Blob | null; live: PitchSample[] } | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
   const getTime = useCallback(() => player.currentTime, [player]);
   const getUserTrack = useCallback(() => samples.current, []);
 
@@ -83,9 +88,12 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
       player.pause();
       resetRecorder();
       session.current = null;
+      pendingFinish.current = null;
       samples.current = [];
       lineScores.current.clear();
       setPhase("ready");
+      setFinishError(null);
+      setReportId(null);
       setTime(0);
       setFeedback(null);
       setLiveScore(null);
@@ -114,17 +122,44 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
       startedAt: session.current.startedAt,
     };
     session.current = null;
-    try {
-      const result = await analyzeAndRemember({ session: s, recording, song, liveSamples: [...samples.current] });
-      saveAnalysis(result);
-      addNotes(notesFromAnalysis(result, song));
-      router.push(`/report?analysis=${result.id}`);
-    } catch (e) {
-      alert(`分析失敗：${(e as Error).message}`);
-      setPhase("ready");
-    }
+    pendingFinish.current = { session: s, recording, live: [...samples.current] };
+    await submit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player, recorder, song, keyShift, mode, latency, router]);
+
+  /** 分析 pendingFinish 並前往報告；失敗時停在「重試」畫面，沒網路時等連上再前往 */
+  async function submit() {
+    const p = pendingFinish.current;
+    if (!p) return;
+    setPhase("analyzing");
+    setFinishError(null);
+    try {
+      const result = await analyzeAndRemember({ session: p.session, recording: p.recording, song, liveSamples: p.live });
+      saveAnalysis(result);
+      addNotes(notesFromAnalysis(result, song));
+      pendingFinish.current = null;
+      setReportId(result.id);
+      // 沒網路時換頁會變成瀏覽器的錯誤頁：先留在這裡，連上網路再前往
+      if (navigator.onLine === false) setPhase("offline");
+      else router.push(`/report?analysis=${result.id}`);
+    } catch (e) {
+      setFinishError((e as Error).message);
+      setPhase("failed");
+    }
+  }
+
+  function discardFinish() {
+    pendingFinish.current = null;
+    setFinishError(null);
+    setPhase("ready");
+  }
+
+  useEffect(() => {
+    if (phase !== "offline" || !reportId) return;
+    const go = () => router.push(`/report?analysis=${reportId}`);
+    window.addEventListener("online", go);
+    return () => window.removeEventListener("online", go);
+  }, [phase, reportId, router]);
 
   // 演唱主迴圈：每幀記錄音高、逐句判定
   useEffect(() => {
@@ -326,7 +361,7 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
           {phase === "paused" ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
           {phase === "paused" ? "繼續" : "暫停"}
         </Button>
-        <Button onClick={restart} disabled={phase === "ready" || phase === "analyzing"}>
+        <Button onClick={restart} disabled={phase !== "singing" && phase !== "paused" && phase !== "countdown"}>
           <RotateCcw className="h-4 w-4" />
           從頭再唱
         </Button>
@@ -388,6 +423,38 @@ function SingStage({ song, keyShift, mode }: { song: SongData; keyShift: number;
         <div className="fixed inset-0 z-40 flex items-center justify-center gap-3 bg-bg/85 text-sm backdrop-blur-sm">
           <Loader2 className="h-5 w-5 animate-spin" />
           AI 正在分析你的演唱…
+        </div>
+      )}
+      {(phase === "failed" || phase === "offline") && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-bg/85 backdrop-blur-sm">
+          <div className="flex max-w-sm flex-col items-center gap-4 text-center">
+            <AlertTriangle className="h-6 w-6 text-warn" />
+            {phase === "failed" ? (
+              <>
+                <div className="text-lg font-semibold">分析失敗</div>
+                <div className="text-sm text-ink-2">
+                  {finishError}
+                  <br />
+                  這次的錄音還在，確認網路連線後按「重試」。
+                </div>
+                <div className="flex gap-2">
+                  <Button onClick={() => confirm("確定放棄這次的演唱嗎？錄音會被刪掉。") && discardFinish()}>放棄這次</Button>
+                  <Button variant="primary" onClick={() => void submit()}>
+                    <RotateCcw className="h-4 w-4" />
+                    重試
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-lg font-semibold">分析好了，但現在沒有網路</div>
+                <div className="text-sm text-ink-2">結果已經存好，連上網路後會自動打開報告。</div>
+                <Button variant="primary" onClick={() => reportId && router.push(`/report?analysis=${reportId}`)}>
+                  前往報告
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>

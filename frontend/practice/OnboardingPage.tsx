@@ -7,7 +7,7 @@
 import { Mic } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useLayoutEffect, useState } from "react";
 import { browser } from "react-dom";
 import type { Hz } from "@/contracts";
 import { centsBetween, noteName } from "@/frontend/shared/music";
@@ -29,6 +29,30 @@ export default function OnboardingPage() {
   const [low, setLow] = useState<Hz | null>(null);
   const [high, setHigh] = useState<Hz | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+
+  // Next.js 離開頁面時只是把它藏起來（Activity），state 會留著；再進來時要從第一步重新開始
+  useLayoutEffect(
+    () => () => {
+      setStep("intro");
+      setLow(null);
+      setHigh(null);
+      setGoal(null);
+      setRangeError(null);
+    },
+    [],
+  );
+
+  function confirmNote() {
+    if (step === "low") return setStep("high");
+    if (low !== null && high !== null && high <= low) {
+      setHigh(null);
+      setRangeError("最高音比最低音還低，請重唱一次最高音。");
+      return;
+    }
+    setRangeError(null);
+    setStep("goal");
+  }
 
   // 穩定音：最近 0.8 秒都在 ±50 音分內。低音步驟記最低的，高音步驟記最高的
   const read = pitch.read;
@@ -105,10 +129,11 @@ export default function OnboardingPage() {
           </div>
           <div className="flex gap-2">
             <Button onClick={() => (step === "low" ? setLow(null) : setHigh(null))}>重來</Button>
-            <Button variant="primary" disabled={candidate === null} onClick={() => setStep(step === "low" ? "high" : "goal")}>
+            <Button variant="primary" disabled={candidate === null} onClick={confirmNote}>
               就是這個音
             </Button>
           </div>
+          {step === "high" && rangeError && <div className="text-sm text-warn">{rangeError}</div>}
         </Card>
       )}
 
