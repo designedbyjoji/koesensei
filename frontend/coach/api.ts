@@ -122,14 +122,23 @@ export interface CoachAnswer extends ChatReply {
   provider?: AiProvider;
   /** 因為連不上網路才改用內建建議：畫面顯示「重送」 */
   retryable?: boolean;
+  /** 沒有 key 或 key 無效：不回答，畫面提醒去填 key（reply 是空字串） */
+  needsKey?: "no_key" | "bad_key";
 }
+
+/** 沒有 key 時不給任何回答（內建建議不算 AI），只提醒去填 */
+const NEEDS_KEY: Record<"no_key" | "bad_key", string> = {
+  no_key: "還沒有填 AI key，AI 教練沒辦法回答。按下面的「填 AI key」，填入免費的 Gemini 或 Groq API key 後再按「重送」。",
+  bad_key: "AI key 無效或沒有權限，AI 教練沒辦法回答。按下面的「填 AI key」檢查 key，改好後再按「重送」。",
+};
+const needsKey = (code: unknown): code is "no_key" | "bad_key" => code === "no_key" || code === "bad_key";
 
 /** 等 AI 開始回覆最多幾毫秒；超過就當作連不上，不要一直轉圈 */
 export const AI_RESPONSE_TIMEOUT_MS = 20_000;
 
 const NOTICES: Record<AiCoachErrorCode, string> = {
-  no_key: "還沒有設定 API key，先用內建建議回答。可以在上方的設定填入免費的 Gemini 或 Groq API key。",
-  bad_key: "API key 無效或沒有權限，先用內建建議回答。請到上方的設定檢查 key。",
+  no_key: NEEDS_KEY.no_key,
+  bad_key: NEEDS_KEY.bad_key,
   rate_limited: "AI 呼叫太頻繁或額度用完，先用內建建議回答，請稍後再試。",
   refused: "AI 沒有回答這個問題，先用內建建議回答。",
   bad_request: "問題格式有誤，先用內建建議回答。",
@@ -154,8 +163,13 @@ async function* streamEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<A
   }
 }
 
+function keyMissing(code: "no_key" | "bad_key"): CoachAnswer {
+  return { reply: "", action: null, source: "template", notice: NEEDS_KEY[code], needsKey: code, retryable: true };
+}
+
 /**
- * 先問 LLM（/api/ai/coach）；失敗時改用 coachApi.chat 的回覆，並附上原因。
+ * 先問 LLM（/api/ai/coach）；沒有 key 或 key 無效時不回答，提醒去填 key；
+ * 其他失敗（沒網路、額度用完）改用 coachApi.chat 的回覆，並附上原因。
  * 有 onDelta 時用串流：每收到一段就回傳目前為止的全文，畫面可以一個字一個字長出來。
  */
 export async function askCoach(
@@ -193,10 +207,13 @@ export async function askCoach(
     if (res.ok && typeof data?.reply === "string") {
       return { reply: data.reply, action: data.action ?? null, source: "ai", notice: null, model: data.model, provider: data.provider };
     }
+    if (needsKey(data?.error)) return keyMissing(data.error);
     notice = NOTICES[data?.error as AiCoachErrorCode] ?? `AI 暫時無法回答（${res.status}），先用內建建議回答。`;
   } catch (e) {
     // 回到一半才中斷：保留已經收到的部分
     if (partial.trim()) return { reply: partial.trim(), action: null, source: "ai", notice: "AI 回覆到一半中斷了。", retryable: true };
+    const code = (e as { code?: AiCoachErrorCode }).code;
+    if (needsKey(code)) return keyMissing(code);
     // fetch 本身失敗（沒網路）或等太久：可以重送
     const network = e instanceof TypeError || (e as Error).name === "AbortError";
     notice = network

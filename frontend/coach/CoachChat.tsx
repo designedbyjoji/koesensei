@@ -2,9 +2,10 @@
 
 /**
  * 問 AI 教練：根據這次的分析結果回答。回覆可附帶「幫我開始練」動作。
- * 先問 Claude（/api/ai/coach）；沒有 key 或呼叫失敗時改用內建建議，並說明原因。
+ * 先問 LLM（/api/ai/coach）。沒有 key 或 key 無效時不回答，提醒去填 key（可以直接在這裡填，再按重送）；
+ * 其他失敗（沒網路、額度用完）時改用內建建議，並說明原因。
  */
-import { Loader2, RotateCcw, Send, Settings2, Sparkles } from "lucide-react";
+import { KeyRound, Loader2, RotateCcw, Send, Settings2, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AnalysisResult, ChatMessage, SongData } from "@/contracts";
@@ -16,7 +17,7 @@ import { type CoachAnswer, askCoach } from "./api";
 
 const SUGGESTIONS = ["幫我開始練", "換 key 會比較好嗎？", "長音怎麼撐住？"];
 
-type Message = ChatMessage & Partial<Pick<CoachAnswer, "action" | "source" | "notice" | "model" | "provider" | "retryable">>;
+type Message = ChatMessage & Partial<Pick<CoachAnswer, "action" | "source" | "notice" | "model" | "provider" | "retryable" | "needsKey">>;
 
 export function CoachChat({
   analysis,
@@ -45,7 +46,9 @@ export function CoachChat({
     setInput("");
     setPending(true);
     try {
-      const answer = await askCoach({ analysis, song, messages: next.map(({ role, content }) => ({ role, content })) }, (text) =>
+      // 「請先填 key」的提醒不是對話內容，不送給 AI
+      const history = next.filter((m) => !m.needsKey).map(({ role, content }) => ({ role, content }));
+      const answer = await askCoach({ analysis, song, messages: history }, (text) =>
         setMessages([...next, { role: "assistant", content: text }]),
       );
       setMessages([...next, { role: "assistant", content: answer.reply, ...answer }]);
@@ -80,7 +83,20 @@ export function CoachChat({
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4 text-sm">
         {messages.length === 0 && <div className="text-ink-3">對這次演唱有任何問題都可以問，例如「為什麼副歌那句一直唱不準？」</div>}
-        {messages.map((m, i) => (
+        {messages.map((m, i) =>
+          m.needsKey ? (
+            <NeedsKeyCard
+              key={i}
+              notice={m.notice}
+              onOpenSettings={() => setShowSettings(true)}
+              onRetry={
+                i === messages.length - 1 && messages[i - 1]?.role === "user"
+                  ? () => void send(messages[i - 1].content, messages.slice(0, i - 1))
+                  : undefined
+              }
+              pending={pending}
+            />
+          ) : (
           <div key={i} className={cx("flex max-w-[90%] flex-col gap-1", m.role === "user" ? "self-end" : "self-start")}>
             <div className={cx("rounded-lg px-3 py-2 leading-relaxed whitespace-pre-wrap", m.role === "user" ? "bg-ink text-bg" : "bg-surface-2")}>
               {m.content}
@@ -116,7 +132,8 @@ export function CoachChat({
               </button>
             )}
           </div>
-        ))}
+          ),
+        )}
         {pending && messages.at(-1)?.role === "user" && <Loader2 className="h-4 w-4 animate-spin text-ink-3" />}
         <div className="mt-auto flex flex-wrap gap-2">
           {SUGGESTIONS.map((s) => (
@@ -145,5 +162,38 @@ export function CoachChat({
         </Button>
       </form>
     </aside>
+  );
+}
+
+/** 沒有 key 或 key 無效：AI 不回答，提醒去填 key，填好後可以重送 */
+function NeedsKeyCard({
+  notice,
+  onOpenSettings,
+  onRetry,
+  pending,
+}: {
+  notice?: string | null;
+  onOpenSettings: () => void;
+  onRetry?: () => void;
+  pending: boolean;
+}) {
+  return (
+    <div className="flex max-w-[90%] flex-col gap-2 self-start rounded-lg border border-warn/40 px-3 py-2">
+      <div className="flex items-start gap-2 text-warn">
+        <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
+        <span className="leading-relaxed">{notice}</span>
+      </div>
+      <div className="flex gap-2">
+        <Button className="px-3 py-1 text-xs" onClick={onOpenSettings}>
+          填 AI key
+        </Button>
+        {onRetry && (
+          <Button className="px-3 py-1 text-xs" disabled={pending} onClick={onRetry}>
+            <RotateCcw className="h-3 w-3" />
+            重送
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
