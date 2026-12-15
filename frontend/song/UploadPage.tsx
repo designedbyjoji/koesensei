@@ -3,13 +3,14 @@
 /**
  * 畫面 3｜上傳歌曲與 AI 解構（負責人：A）
  */
-import { Check, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Upload } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { browser } from "react-dom";
 import type { Section, SongData, SongJob } from "@/contracts";
 import { Badge, Button, Card, CardTitle, LinkButton, PageHeader, cx } from "@/frontend/shared/ui";
 import { SectionEditor } from "./SectionEditor";
+import { USE_MOCK } from "@/frontend/shared/config";
 import { ACCEPTED_EXTENSIONS, STEP_LABEL, songApi, validateAudioFile } from "./api";
 
 export default function UploadPage() {
@@ -100,6 +101,17 @@ export default function UploadPage() {
   return (
     <div className="max-w-6xl">
       <PageHeader title="上傳歌曲" back={{ href: "/", label: "回首頁" }} />
+      {USE_MOCK && (
+        <Card className="mb-5 flex items-start gap-3 border-warn/40">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+          <div className="text-sm">
+            <div className="font-medium text-warn">這個網站只能模擬解構</div>
+            <div className="mt-1 text-ink-2">
+              沒有接解構伺服器：上傳後會跑一次模擬流程，練習時用的是範例歌的音樂和歌詞，只有歌名是你的檔名。要真的解構，請在自己電腦執行 <code className="text-ink">npm run dev:all</code>。
+            </div>
+          </div>
+        </Card>
+      )}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* 左：上傳表單 */}
         <Card className="flex flex-col gap-5">

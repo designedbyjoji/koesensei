@@ -114,7 +114,7 @@ export default function SettingsPage() {
           <div className="flex gap-2">
             <Button
               variant="danger"
-              onClick={() => confirm(CLOUD ? "確定要清除你帳號裡的所有紀錄、筆記、錄音和音域設定嗎？帳號本身會保留。" : "確定要清除所有紀錄、筆記和音域設定嗎？") && resetAll()}
+              onClick={() => confirm(CLOUD ? "確定要清除你帳號裡的所有紀錄、筆記、錄音和音域設定嗎？帳號本身會保留；歌曲庫是大家共用的，不會被清除。" : "確定要清除所有紀錄、筆記和音域設定嗎？歌曲庫是大家共用的，不會被清除。") && resetAll()}
             >
               清除所有紀錄
             </Button>

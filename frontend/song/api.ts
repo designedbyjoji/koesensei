@@ -69,6 +69,9 @@ const SECTIONS_KEY = "koe:mock:sections";
 const STEP_SECONDS: Record<JobStepName, number> = { separate: 3, pitch: 3, align: 5, segment: 2 };
 const STEP_ORDER: JobStepName[] = ["separate", "pitch", "align", "segment"];
 
+/** mock 上傳的歌沒有真的解構，內容是範例歌：在歌手欄標出來，免得以為是自己的歌 */
+export const MOCK_UPLOAD_ARTIST = "模擬解構（內容是範例歌）";
+
 const loadUploads = (): MockUpload[] => JSON.parse(localStorage.getItem(MOCK_KEY) ?? "[]");
 const saveUploads = (u: MockUpload[]) => localStorage.setItem(MOCK_KEY, JSON.stringify(u));
 const loadSectionOverrides = (): Record<string, Section[]> => JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "{}");
@@ -93,7 +96,8 @@ function mockJob(u: MockUpload): SongJob {
 
 function mockSongData(id: string, title: string, createdAt: string): SongData {
   const sections = loadSectionOverrides()[id] ?? mockSong.sections;
-  return { ...mockSong, id, title, createdAt, sections };
+  const artist = id === mockSong.id ? mockSong.artist : MOCK_UPLOAD_ARTIST;
+  return { ...mockSong, id, title, artist, createdAt, sections };
 }
 
 const mock = {
@@ -109,7 +113,7 @@ const mock = {
     const uploads = loadUploads().map<SongSummary>((u) => ({
       id: u.id,
       title: u.title,
-      artist: null,
+      artist: MOCK_UPLOAD_ARTIST,
       duration: mockJob(u).state === "done" ? mockSong.duration : null,
       jobState: mockJob(u).state,
       createdAt: new Date(u.startedAt).toISOString(),
