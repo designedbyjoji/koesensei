@@ -13,7 +13,7 @@ import { Button, cx } from "@/frontend/shared/ui";
 import { AI_PROVIDERS, LIMITS } from "./aiCoach";
 import { AiSettingsForm, modelLabel } from "./AiSettingsForm";
 import { useAiSettings } from "./aiSettings";
-import { type CoachAnswer, askCoach } from "./api";
+import { type CoachAnswer, askCoach, historyForAi } from "./api";
 
 const SUGGESTIONS = ["幫我開始練", "換 key 會比較好嗎？", "長音怎麼撐住？"];
 
@@ -46,8 +46,8 @@ export function CoachChat({
     setInput("");
     setPending(true);
     try {
-      // 「請先填 key」的提醒不是對話內容，不送給 AI
-      const history = next.filter((m) => !m.needsKey).map(({ role, content }) => ({ role, content }));
+      // 「請先填 key」的提醒不是對話內容，連同那一題一起不送給 AI
+      const history = historyForAi(next);
       const answer = await askCoach({ analysis, song, messages: history }, (text) =>
         setMessages([...next, { role: "assistant", content: text }]),
       );

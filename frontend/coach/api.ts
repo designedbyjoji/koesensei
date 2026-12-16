@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import type {
   AnalysisResult,
+  ChatMessage,
   ChatReply,
   ChatRequest,
   CoachFeedback,
@@ -256,4 +257,15 @@ export function useRecordingUrl(analysis: AnalysisResult): { url: string | null;
   if (!needsStored) return { url: live, loading: false };
   if (stored?.id !== analysis.id) return { url: null, loading: true };
   return { url: stored.url, loading: false };
+}
+
+/**
+ * 要送給 AI 的對話紀錄：拿掉沒有真的回答的那一輪（「請先填 key」的提醒、空白回覆）連同它前面的問題，
+ * 不然會變成兩個問題連在一起，伺服器要求「一問一答交替」會回 bad_request。
+ */
+export function historyForAi(messages: (ChatMessage & { needsKey?: unknown })[]): ChatMessage[] {
+  const unanswered = (m: ChatMessage & { needsKey?: unknown } | undefined) => m?.role === "assistant" && (!!m.needsKey || !m.content.trim());
+  return messages
+    .filter((m, i) => !unanswered(m) && !(m.role === "user" && unanswered(messages[i + 1])))
+    .map(({ role, content }) => ({ role, content }));
 }

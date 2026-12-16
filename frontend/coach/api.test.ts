@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockAnalysis } from "@/frontend/shared/mocks";
-import { askCoach, coachApi } from "./api";
+import { askCoach, coachApi, historyForAi } from "./api";
+import { validateRequest } from "./aiCoach";
 
 const ask = (content: string) => coachApi.chat({ analysis: mockAnalysis, messages: [{ role: "user", content }] });
 
@@ -54,5 +55,26 @@ describe("askCoach 連不上網路", () => {
     const r = await askCoach({ analysis: mockAnalysis, song: null, messages: [{ role: "user", content: "長音怎麼撐住？" }] }, () => {});
     expect(r.needsKey).toBe("no_key");
     expect(r.reply).toBe("");
+  });
+});
+
+describe("送給 AI 的對話紀錄", () => {
+  it("沒填 key 那一輪連同問題一起拿掉，後面的問題仍然一問一答交替", () => {
+    const history = historyForAi([
+      { role: "user", content: "為什麼主歌第一句一直唱不準？" },
+      { role: "assistant", content: "", needsKey: "bad_key" },
+      { role: "user", content: "我感冒了會影響嗎？" },
+    ]);
+    expect(history).toEqual([{ role: "user", content: "我感冒了會影響嗎？" }]);
+    expect(validateRequest({ analysis: mockAnalysis, model: "auto", messages: history })).toBeNull();
+  });
+
+  it("正常的問答全部保留", () => {
+    const msgs = [
+      { role: "user" as const, content: "長音怎麼撐住？" },
+      { role: "assistant" as const, content: "先吸飽氣…" },
+      { role: "user" as const, content: "那高音呢？" },
+    ];
+    expect(historyForAi(msgs)).toEqual(msgs);
   });
 });
